@@ -19,6 +19,7 @@ export const config = {
   mediaBaseUrl:
     (process.env.NEXT_PUBLIC_MEDIA_BASE_URL as string) ||
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${process.env.NEXT_PUBLIC_BUCKET}/`,
+  gtmId: process.env.NEXT_PUBLIC_GTM_ID ?? "",
 };
 
 /* 
@@ -39,4 +40,5 @@ mapboxAccesToken => The Mapbox access token
 mediaBaseUrl => Base URL prepended to bucket-relative media keys (trailing slash included).
   Read once from NEXT_PUBLIC_MEDIA_BASE_URL; falls back to the Supabase public bucket URL.
   Change this single value to point media at a custom S3/CDN domain.
+gtmId => Google Tag Manager container ID from NEXT_PUBLIC_GTM_ID. Empty string when unset (no GTM).
 */

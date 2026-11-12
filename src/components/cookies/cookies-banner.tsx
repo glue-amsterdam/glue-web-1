@@ -18,6 +18,7 @@ import {
 import MainContainer from "../main-container";
 import BigButton from "../big-button";
 import { cn } from "@/lib/utils";
+import { config } from "@/config";
 
 type CookieBannerContextValue = {
   forceShow: boolean;
@@ -85,14 +86,26 @@ export const useCookieBannerConsent = () => {
   return context?.subscribeConsentChange ?? (() => () => undefined);
 };
 
+export const useNotifyCookieConsent = () => {
+  const context = useContext(CookieBannerContext);
+  return context?.notifyConsentChange ?? (() => undefined);
+};
+
+const hasGtm = Boolean(config.gtmId);
+
 const COOKIES_TEXT = {
-  title: "This website uses cookies for session management.",
-  description:
-    'By clicking "Accept", you consent to the use of session cookies. You can decline if you don\'t want us to use cookies, but it may affect your user experience. To learn all about cookies, check our terms of use.',
-  accepted:
-    "Cookies are enabled.",
-  declined:
-    "Cookies are disabled. Some features may not work as expected until you accept cookies.",
+  title: hasGtm
+    ? "This website uses session cookies and analytics/marketing cookies via Google Tag Manager."
+    : "This website uses cookies for session management.",
+  description: hasGtm
+    ? 'By clicking "Accept", you consent to session cookies and analytics/marketing cookies loaded through Google Tag Manager, including Google Analytics (GA4) and Meta Pixel. You can decline if you don\'t want us to use these cookies, but it may affect your user experience. To learn all about cookies, check our privacy policy.'
+    : 'By clicking "Accept", you consent to the use of session cookies. You can decline if you don\'t want us to use cookies, but it may affect your user experience. To learn all about cookies, check our terms of use.',
+  accepted: hasGtm
+    ? "Session and analytics/marketing cookies are enabled."
+    : "Cookies are enabled.",
+  declined: hasGtm
+    ? "Cookies are disabled. Session features and analytics/marketing tools will not run until you accept cookies."
+    : "Cookies are disabled. Some features may not work as expected until you accept cookies.",
 } as const;
 
 type CookieBannerProps = {

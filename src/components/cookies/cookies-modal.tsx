@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   Dialog,
   DialogContent,
@@ -15,17 +16,23 @@ import {
   getCookieConsent,
   setCookieConsent,
 } from "@/app/actions/cookieConsent";
+import { useNotifyCookieConsent } from "@/components/cookies/cookies-banner";
+import { config } from "@/config";
 
 interface CookieSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const hasGtm = Boolean(config.gtmId);
+
 export function CookieSettingsModal({
   isOpen,
   onClose,
 }: CookieSettingsModalProps) {
   const [cookiesEnabled, setCookiesEnabled] = useState(false);
+  const router = useRouter();
+  const notifyConsentChange = useNotifyCookieConsent();
 
   useEffect(() => {
     const checkConsent = async () => {
@@ -36,8 +43,11 @@ export function CookieSettingsModal({
   }, [isOpen]);
 
   const handleToggleCookies = async () => {
-    await setCookieConsent(!cookiesEnabled);
-    setCookiesEnabled(!cookiesEnabled);
+    const nextEnabled = !cookiesEnabled;
+    await setCookieConsent(nextEnabled);
+    setCookiesEnabled(nextEnabled);
+    notifyConsentChange(nextEnabled ? "accepted" : "declined");
+    router.refresh();
   };
 
   return (
@@ -55,12 +65,20 @@ export function CookieSettingsModal({
             checked={cookiesEnabled}
             onCheckedChange={handleToggleCookies}
           />
-          <Label htmlFor="cookie-consent">Enable session cookies</Label>
+          <Label htmlFor="cookie-consent">
+            {hasGtm
+              ? "Enable session and analytics/marketing cookies"
+              : "Enable session cookies"}
+          </Label>
         </div>
         <DialogDescription className="text-sm text-(--black-color)">
           {cookiesEnabled
-            ? "Cookies are currently enabled. You can log in."
-            : "Cookies are currently disabled. You won't be able to log in or use certain features of the site."}
+            ? hasGtm
+              ? "Cookies are currently enabled. You can log in. Analytics/marketing tools via Google Tag Manager (GA4 and Meta Pixel) may also run."
+              : "Cookies are currently enabled. You can log in."
+            : hasGtm
+              ? "Cookies are currently disabled. You won't be able to log in or use certain features, and Google Tag Manager (including GA4 and Meta Pixel) will not load."
+              : "Cookies are currently disabled. You won't be able to log in or use certain features of the site."}
         </DialogDescription>
         <Button onClick={onClose} className="mt-4">
           Close

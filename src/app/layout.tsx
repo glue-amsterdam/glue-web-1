@@ -19,6 +19,7 @@ import {
   CookieBanner,
   CookieBannerProvider,
 } from "@/components/cookies/cookies-banner";
+import { GoogleTagManager } from "@/components/analytics/google-tag-manager";
 import InternalNavigationTracker from "@/components/internal-navigation-tracker";
 import HashScroll from "@/components/hash-scroll";
 
@@ -64,6 +65,7 @@ export default async function RootLayout({
                   {children}
                 </AdminSiteChrome>
                 <Analytics />
+                <GoogleTagManager />
                 <Toaster />
                 <CookieBanner />
               </CookieBannerProvider>
