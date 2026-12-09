@@ -16,6 +16,10 @@ import {
   sendParticipantRegistrationEmail,
 } from "@/lib/email";
 import { config } from "@/config";
+import type { AmountDue } from "@/lib/email/build-amount-due-html";
+import { normalizePlanLimits } from "@/lib/plans/normalize-plan-limits";
+import { persistApplicationOrder } from "@/lib/payments/persist-application-order";
+import { resolvePaymentRegime } from "@/lib/payments/resolve-payment-regime";
 import { revalidateParticipantVisibilityCaches } from "@/lib/participants/revalidate-participant-visibility-caches";
 import { subscribeToNewsletterBestEffort } from "@/lib/newsletter/subscribe-to-mailchimp";
 
@@ -24,6 +28,43 @@ const PARTICIPANT_PLAN_TYPE = "participant" as const;
 const buildParticipantReviewUrl = (userId: string) =>
   `${config.baseUrl}/dashboard/${userId}/participant-details`;
 
+const amountDueFromPlan = (plan: {
+  plan_label: string;
+  plan_price: number | string;
+  plan_currency: string;
+}): AmountDue => {
+  const planAmount = Number(plan.plan_price);
+  return {
+    currency: plan.plan_currency,
+    planLabel: plan.plan_label,
+    planAmount,
+    addons: [],
+    totalAmount: planAmount,
+  };
+};
+
+const amountDueFromOrder = (
+  plan: { plan_currency: string },
+  order: {
+    planLabel: string;
+    planPrice: number;
+    totalAmount: number;
+    lines: { labelSnapshot: string; priceSnapshot: number; quantity: number }[];
+  }
+): AmountDue => ({
+  currency: plan.plan_currency || "EUR",
+  planLabel: order.planLabel,
+  planAmount: order.planPrice,
+  addons: order.lines.map((line) => ({
+    label:
+      line.quantity > 1
+        ? `${line.labelSnapshot} × ${line.quantity}`
+        : line.labelSnapshot,
+    amount: line.priceSnapshot * line.quantity,
+  })),
+  totalAmount: order.totalAmount,
+});
+
 const ensureParticipantPlan = async (
   supabase: Awaited<ReturnType<typeof createClient>>,
   planId: string,
@@ -31,7 +72,7 @@ const ensureParticipantPlan = async (
   const { data: plan, error } = await supabase
     .from("plans")
     .select(
-      "plan_id, plan_type, plan_label, plan_price, plan_currency, is_participant_enabled",
+      "plan_id, plan_type, plan_label, plan_price, plan_currency, is_participant_enabled, mollie_account_id, allows_invoice, allowed_addon_ids",
     )
     .eq("plan_id", planId)
     .maybeSingle();
@@ -150,6 +191,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: updateError.message }, { status: 500 });
     }
 
+    const reactivationLimits = normalizePlanLimits(plan);
+    const orderResult = await persistApplicationOrder(admin, {
+      userId: user.id,
+      planId: plan.plan_id,
+      plan: {
+        label: plan.plan_label,
+        price: Number(plan.plan_price),
+        currency: plan.plan_currency,
+        allowsInvoice: reactivationLimits.allows_invoice,
+        allowedAddonIds: reactivationLimits.allowed_addon_ids,
+      },
+      addons: parsed.data.addons,
+      requiresPoOrVendor: parsed.data.requires_po_or_vendor,
+      billingDetails: parsed.data.billing_details,
+      intent: "reactivation",
+      mollieAccountId:
+        typeof plan.mollie_account_id === "string" ? plan.mollie_account_id : null,
+    });
+    if (!orderResult.ok) {
+      return NextResponse.json({ error: orderResult.error }, { status: 400 });
+    }
+
     const { data: profile } = await admin
       .from("participant_details")
       .select("display_name")
@@ -167,7 +230,10 @@ export async function POST(request: Request) {
       plan_label: plan.plan_label,
       plan_price: plan.plan_price,
       plan_currency: plan.plan_currency,
+      amount_due: amountDueFromOrder(plan, orderResult.order),
       review_url: buildParticipantReviewUrl(user.id),
+      payment_regime: resolvePaymentRegime(parsed.data.requires_po_or_vendor),
+      billing_details: parsed.data.billing_details ?? null,
       invoice_company_name: reactivation.invoice_company_name,
       invoice_city: reactivation.invoice_city,
       invoice_country: reactivation.invoice_country,
@@ -452,6 +518,32 @@ export async function POST(request: Request) {
       : admin.from("map_info").insert(mapPayload),
   ]);
 
+  let amountDue = amountDueFromPlan(plan);
+  if (data.intent !== "upgrade") {
+    const applicationLimits = normalizePlanLimits(plan);
+    const orderResult = await persistApplicationOrder(admin, {
+      userId: user.id,
+      planId: plan.plan_id,
+      plan: {
+        label: plan.plan_label,
+        price: Number(plan.plan_price),
+        currency: plan.plan_currency,
+        allowsInvoice: applicationLimits.allows_invoice,
+        allowedAddonIds: applicationLimits.allowed_addon_ids,
+      },
+      addons: data.addons,
+      requiresPoOrVendor: data.requires_po_or_vendor,
+      billingDetails: data.billing_details,
+      intent: "new",
+      mollieAccountId:
+        typeof plan.mollie_account_id === "string" ? plan.mollie_account_id : null,
+    });
+    if (!orderResult.ok) {
+      return NextResponse.json({ error: orderResult.error }, { status: 400 });
+    }
+    amountDue = amountDueFromOrder(plan, orderResult.order);
+  }
+
   const notificationIntent =
     data.intent === "upgrade" ? ("upgrade" as const) : ("new" as const);
 
@@ -467,7 +559,10 @@ export async function POST(request: Request) {
     plan_label: plan.plan_label,
     plan_price: plan.plan_price,
     plan_currency: plan.plan_currency,
+    amount_due: amountDue,
     review_url: buildParticipantReviewUrl(user.id),
+    payment_regime: resolvePaymentRegime(data.requires_po_or_vendor),
+    billing_details: data.billing_details ?? null,
     invoice_company_name: data.invoice_company_name,
     invoice_address: data.invoice_address,
     invoice_city: data.invoice_city,

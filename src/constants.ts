@@ -28,6 +28,8 @@ import {
   Hash,
   QrCode,
   FileSpreadsheet,
+  Package,
+  ShoppingBag,
 } from "lucide-react";
 
 export const USER_DASHBOARD_SECTIONS = [
@@ -35,6 +37,11 @@ export const USER_DASHBOARD_SECTIONS = [
     href: `visitor-data`,
     label: "Visitor Profile",
     icon: UserCircle,
+  },
+  {
+    href: `payment`,
+    label: "Payment",
+    icon: FileSpreadsheet,
   },
   {
     href: `participant-details`,
@@ -56,10 +63,19 @@ export const USER_DASHBOARD_SECTIONS = [
     label: "QR Scan",
     icon: QrCode,
   },
+  {
+    href: `add-ons`,
+    label: "Add-ons",
+    icon: ShoppingBag,
+  },
 ];
 
 /** Shown for authenticated users who are not participants (visitor-only). */
 export const VISITOR_ONLY_DASHBOARD_HREFS = ["visitor-data"] as const;
+export const LIMITED_PARTICIPANT_DASHBOARD_HREFS = [
+  "visitor-data",
+  "payment",
+] as const;
 
 export const ADMIN_DASHBOARD_SECTIONS = [
   {
@@ -86,6 +102,11 @@ export const ADMIN_DASHBOARD_SECTIONS = [
     href: `report`,
     label: "Report",
     icon: FileSpreadsheet,
+  },
+  {
+    href: `addon-purchases`,
+    label: "Add-on purchases",
+    icon: Package,
   },
 ];
 

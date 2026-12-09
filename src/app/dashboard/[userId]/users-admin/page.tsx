@@ -3,6 +3,7 @@ import {
   getAdminUsersPage,
   type AdminUsersPageResponse,
 } from "@/lib/admin/get-admin-users-page";
+import { parseUsersAdminFocusUserId } from "@/lib/admin/users-admin-review-url";
 import { generateDashboardSectionMetadata } from "@/lib/metadata/build-dashboard-metadata";
 import { getIsPlatformMod } from "@/lib/permissions/get-is-mod";
 import { createAdminClient } from "@/utils/supabase/adminClient";
@@ -22,10 +23,14 @@ export async function generateMetadata({
 
 export default async function UsersAdminPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ userId: string }>;
+  searchParams: Promise<{ user?: string }>;
 }) {
   const { userId } = await params;
+  const { user: focusUserParam } = await searchParams;
+  const focusUserId = parseUsersAdminFocusUserId(focusUserParam);
   const supabase = await createClient();
   const {
     data: { user },
@@ -41,10 +46,17 @@ export default async function UsersAdminPage({
   }
 
   const admin = await createAdminClient();
-  const initialData: AdminUsersPageResponse = await getAdminUsersPage(
-    admin,
-    DEFAULT_ADMIN_USERS_PAGE_QUERY
-  );
+  const initialData: AdminUsersPageResponse = await getAdminUsersPage(admin, {
+    ...DEFAULT_ADMIN_USERS_PAGE_QUERY,
+    search: focusUserId ?? "",
+    ...(focusUserId ? { category: "all" as const } : {}),
+  });
 
-  return <UsersAdminClient initialData={initialData} key={userId} />;
+  return (
+    <UsersAdminClient
+      initialData={initialData}
+      initialFocusUserId={focusUserId}
+      key={`${userId}:${focusUserId ?? ""}`}
+    />
+  );
 }

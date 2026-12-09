@@ -1,5 +1,10 @@
 import type { ParticipantDetails } from "@/schemas/participantDetailsSchemas";
-import type { AdminUserDetail, AdminVisitorData } from "@/types/admin-user";
+import type {
+  AdminUserAddonLine,
+  AdminUserDetail,
+  AdminUserPayment,
+  AdminVisitorData,
+} from "@/types/admin-user";
 import { getParticipantDisplayName } from "@/lib/participants/get-participant-display-name";
 import { getVisitorDisplayName } from "@/lib/visitor/display-name";
 import type { AuthUserSummary } from "@/lib/admin/list-all-auth-users";
@@ -11,6 +16,8 @@ type BuildAdminUserDetailInput = {
   participantDetails: ParticipantDetails | null;
   invoiceData?: AdminUserDetail["invoiceData"];
   visitingHours?: AdminUserDetail["visitingHours"];
+  payment?: AdminUserPayment | null;
+  addonPurchases?: AdminUserAddonLine[];
 };
 
 export const buildAdminUserDetail = ({
@@ -20,6 +27,8 @@ export const buildAdminUserDetail = ({
   participantDetails,
   invoiceData,
   visitingHours,
+  payment,
+  addonPurchases,
 }: BuildAdminUserDetailInput): AdminUserDetail => {
   const entityType = participantDetails ? "participant" : "visitor";
 
@@ -47,6 +56,8 @@ export const buildAdminUserDetail = ({
     isMod,
     createdAt: authUser.created_at ?? null,
     visitorData: visitorData ?? undefined,
+    payment: payment ?? null,
+    addonPurchases: addonPurchases ?? [],
     participantDetails: participantDetails ?? undefined,
     invoiceData,
     visitingHours,

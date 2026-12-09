@@ -1,3 +1,4 @@
+import { normalizePlanLimits } from "@/lib/plans/normalize-plan-limits";
 import { PlanSchema, type PlanType } from "@/schemas/plansSchema";
 import { createClient } from "@/utils/supabase/server";
 
@@ -16,7 +17,10 @@ export const getPlanByIdForApply = async (
     return null;
   }
 
-  const parsed = PlanSchema.safeParse(data);
+  const parsed = PlanSchema.safeParse({
+    ...data,
+    ...normalizePlanLimits(data),
+  });
   if (!parsed.success) {
     console.error("getPlanByIdForApply parse:", parsed.error);
     return null;
@@ -26,5 +30,6 @@ export const getPlanByIdForApply = async (
     return null;
   }
 
-  return parsed.data;
+  const { mollie_account_id: _mollieAccountId, ...publicPlan } = parsed.data;
+  return publicPlan;
 };

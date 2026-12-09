@@ -10,6 +10,7 @@ import {
   buildProgramSnapshot,
   buildTourContentSnapshots,
 } from "@/lib/tour/build-tour-snapshots";
+import { archiveCurrentTourPayments } from "@/lib/tour/archive-current-tour-payments";
 import { getProgramSnapshotEventCount } from "@/lib/tour/read-tour-snapshots";
 import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/adminClient";
@@ -245,7 +246,22 @@ export async function PUT(request: Request) {
         date: day.date,
       }));
 
-      // 2. Flag active participants + current events for previous tour.
+      // 2. Replace the previous-tour roster with whoever is active right now.
+      // Flags from earlier closes stay true forever unless they are cleared first,
+      // which made the closed-tour count include people who were not in this tour.
+      const { error: clearParticipantError } = await supabase
+        .from("participant_details")
+        .update({ was_active_last_year: false })
+        .eq("was_active_last_year", true);
+
+      if (clearParticipantError) {
+        console.error("Error clearing previous-tour participants:", clearParticipantError);
+        return NextResponse.json(
+          { error: "Failed to update participants" },
+          { status: 500 }
+        );
+      }
+
       const { error: participantError } = await supabase
         .from("participant_details")
         .update({ was_active_last_year: true })
@@ -269,6 +285,30 @@ export async function PUT(request: Request) {
         console.error("Error updating events:", eventsError);
         return NextResponse.json(
           { error: "Failed to update events" },
+          { status: 500 }
+        );
+      }
+
+      const paymentsClosedAt = new Date().toISOString();
+      const { error: closedAtError } = await supabase
+        .from("tour_status")
+        .update({ payments_closed_at: paymentsClosedAt })
+        .eq("id", TOUR_STATUS_ROW_ID);
+
+      if (closedAtError) {
+        console.error("Error saving payments_closed_at:", closedAtError);
+        return NextResponse.json(
+          { error: "Failed to save the tour payment cutoff" },
+          { status: 500 }
+        );
+      }
+
+      try {
+        await archiveCurrentTourPayments(supabase);
+      } catch (archiveError) {
+        console.error("Error archiving tour payments:", archiveError);
+        return NextResponse.json(
+          { error: "Failed to archive tour payments" },
           { status: 500 }
         );
       }
@@ -321,6 +361,34 @@ export async function PUT(request: Request) {
     }
 
     if (action === "open" || current_tour_status === "new") {
+      const { data: closingRow, error: closingReadError } = await supabase
+        .from("tour_status")
+        .select("payments_closed_at")
+        .eq("id", TOUR_STATUS_ROW_ID)
+        .single();
+
+      if (closingReadError || !closingRow) {
+        console.error("Error reading tour payment cutoff:", closingReadError);
+        return NextResponse.json(
+          { error: "Failed to read tour status" },
+          { status: 500 }
+        );
+      }
+
+      if (closingRow.payments_closed_at) {
+        try {
+          await archiveCurrentTourPayments(supabase, {
+            createdAtOrBefore: String(closingRow.payments_closed_at),
+          });
+        } catch (archiveError) {
+          console.error("Error archiving previous tour payments:", archiveError);
+          return NextResponse.json(
+            { error: "Failed to archive previous tour payments" },
+            { status: 500 }
+          );
+        }
+      }
+
       const { data: oldEvents, error: fetchOldEventsError } = await supabase
         .from("events")
         .select("id, image_url")

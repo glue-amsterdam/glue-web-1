@@ -1,4 +1,5 @@
 import type { AdminUserListItem } from "@/types/admin-user";
+import { resolveAdminUserActivityRank } from "@/lib/admin/admin-user-attention";
 import { buildAdminUserListItem } from "@/lib/admin/build-admin-user-list-item";
 import { fetchAdminUserEnrichment } from "@/lib/admin/fetch-admin-user-enrichment";
 import { fetchAdminUserIndex } from "@/lib/admin/fetch-admin-user-index";
@@ -6,6 +7,7 @@ import {
   listAllAuthUsers,
   type AuthUserSummary,
 } from "@/lib/admin/list-all-auth-users";
+import { OPEN_PAYMENT_STATUSES } from "@/lib/payments/payment-status-transitions";
 import { getParticipantDisplayName } from "@/lib/participants/get-participant-display-name";
 import { getVisitorDisplayName } from "@/lib/visitor/display-name";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -21,6 +23,14 @@ export type AdminUsersCategory =
 
 export type AdminUsersSortBy = "name" | "status" | "createdAt";
 export type AdminUsersCreatedAtFilter = "all" | "7d" | "30d" | "90d";
+export type AdminUsersPaymentFilter =
+  | "all"
+  | "needs_action"
+  | "awaiting_approval"
+  | "awaiting_invoice"
+  | "awaiting_payment"
+  | "paid";
+export type AdminUsersAddonFilter = "all" | "any" | "pending" | "paid";
 
 export type AdminUsersPageQuery = {
   page: number;
@@ -33,6 +43,8 @@ export type AdminUsersPageQuery = {
   activeFilter: string;
   specialProgramFilter: string;
   reactivationStatusFilter: string;
+  paymentFilter: AdminUsersPaymentFilter;
+  addonFilter: AdminUsersAddonFilter;
   sortBy: AdminUsersSortBy;
   sortOrder: "asc" | "desc";
 };
@@ -60,6 +72,9 @@ type IndexCandidate = {
   participantCategory?: string;
   participantReactivationRequested?: boolean;
   participantReactivationStatus?: string | null;
+  paymentStatus?: string | null;
+  addonsPendingCount?: number;
+  addonsPaidCount?: number;
   hasVisitorData?: boolean;
   isAuthOnly: boolean;
 };
@@ -69,6 +84,24 @@ const STATUS_ORDER: Record<string, number> = {
   accepted: 1,
   declined: 2,
 };
+
+const OPEN_PAYMENT_STATUS_SET = new Set<string>(OPEN_PAYMENT_STATUSES);
+
+const PAYMENT_FILTERS: AdminUsersPaymentFilter[] = [
+  "all",
+  "needs_action",
+  "awaiting_approval",
+  "awaiting_invoice",
+  "awaiting_payment",
+  "paid",
+];
+
+const ADDON_FILTERS: AdminUsersAddonFilter[] = [
+  "all",
+  "any",
+  "pending",
+  "paid",
+];
 
 const CREATED_AT_FILTER_DAYS: Record<
   Exclude<AdminUsersCreatedAtFilter, "all">,
@@ -94,29 +127,35 @@ const getCreatedAtTimestamp = (createdAt: string | null): number | null => {
   return Number.isNaN(timestamp) ? null : timestamp;
 };
 
-const resolveActivityRank = (candidate: {
-  participantStatus?: string;
-  participantReactivationRequested?: boolean;
-  participantReactivationStatus?: string | null;
-  isAuthOnly: boolean;
-}): number => {
-  if (candidate.participantStatus === "pending") return 0;
-  if (
-    candidate.participantReactivationRequested &&
-    candidate.participantReactivationStatus === "pending"
-  ) {
-    return 1;
-  }
-  if (!candidate.isAuthOnly) return 2;
-  return 3;
-};
-
 const hasParticipantFilterActive = (query: AdminUsersPageQuery): boolean =>
   query.participantStatus !== "all" ||
   query.stickyFilter !== "all" ||
   query.activeFilter !== "all" ||
   query.specialProgramFilter !== "all" ||
-  query.reactivationStatusFilter !== "all";
+  query.reactivationStatusFilter !== "all" ||
+  query.paymentFilter !== "all" ||
+  query.addonFilter !== "all";
+
+const matchesPaymentFilter = (
+  status: string | null | undefined,
+  filter: AdminUsersPaymentFilter
+): boolean => {
+  if (filter === "all") return true;
+  if (!status) return false;
+  if (filter === "needs_action") return OPEN_PAYMENT_STATUS_SET.has(status);
+  return status === filter;
+};
+
+const matchesAddonFilter = (
+  pendingCount: number,
+  paidCount: number,
+  filter: AdminUsersAddonFilter
+): boolean => {
+  if (filter === "all") return true;
+  if (filter === "any") return pendingCount + paidCount > 0;
+  if (filter === "pending") return pendingCount > 0;
+  return paidCount > 0 && pendingCount === 0;
+};
 
 const needsAuthOnlyUniverse = (query: AdminUsersPageQuery): boolean => {
   if (query.category === "participant") return false;
@@ -128,15 +167,17 @@ export const DEFAULT_ADMIN_USERS_PAGE_QUERY: AdminUsersPageQuery = {
   page: 1,
   limit: ADMIN_USERS_PAGE_SIZE,
   search: "",
-  category: "all",
+  category: "participant",
   createdAtFilter: "all",
   participantStatus: "all",
   stickyFilter: "all",
   activeFilter: "all",
   specialProgramFilter: "all",
   reactivationStatusFilter: "all",
-  sortBy: "name",
-  sortOrder: "asc",
+  paymentFilter: "all",
+  addonFilter: "all",
+  sortBy: "createdAt",
+  sortOrder: "desc",
 };
 
 export const clampAdminUsersPageQuery = (
@@ -149,10 +190,12 @@ export const clampAdminUsersPageQuery = (
     Math.max(1, rawLimit)
   );
 
-  const category = partial.category ?? "all";
-  const sortBy = partial.sortBy ?? "name";
-  const sortOrder = partial.sortOrder ?? "asc";
+  const category = partial.category ?? "participant";
+  const sortBy = partial.sortBy ?? "createdAt";
+  const sortOrder = partial.sortOrder ?? "desc";
   const createdAtFilter = partial.createdAtFilter ?? "all";
+  const paymentFilter = partial.paymentFilter ?? "all";
+  const addonFilter = partial.addonFilter ?? "all";
 
   return {
     page,
@@ -175,6 +218,10 @@ export const clampAdminUsersPageQuery = (
     activeFilter: partial.activeFilter ?? "all",
     specialProgramFilter: partial.specialProgramFilter ?? "all",
     reactivationStatusFilter: partial.reactivationStatusFilter ?? "all",
+    paymentFilter: PAYMENT_FILTERS.includes(paymentFilter)
+      ? paymentFilter
+      : "all",
+    addonFilter: ADDON_FILTERS.includes(addonFilter) ? addonFilter : "all",
     sortBy:
       sortBy === "status" || sortBy === "createdAt" ? sortBy : "name",
     sortOrder: sortOrder === "desc" ? "desc" : "asc",
@@ -258,9 +305,38 @@ const matchesCandidate = (
     ) {
       return false;
     }
+    if (
+      !matchesPaymentFilter(candidate.paymentStatus, query.paymentFilter)
+    ) {
+      return false;
+    }
+    if (
+      !matchesAddonFilter(
+        candidate.addonsPendingCount ?? 0,
+        candidate.addonsPaidCount ?? 0,
+        query.addonFilter
+      )
+    ) {
+      return false;
+    }
   }
 
   return true;
+};
+
+const compareDisplayName = (a: IndexCandidate, b: IndexCandidate): number =>
+  a.displayName.localeCompare(b.displayName, undefined, {
+    sensitivity: "base",
+  });
+
+const compareCreatedAt = (a: IndexCandidate, b: IndexCandidate): number => {
+  const aTimestamp = getCreatedAtTimestamp(a.createdAt);
+  const bTimestamp = getCreatedAtTimestamp(b.createdAt);
+
+  if (aTimestamp === null && bTimestamp === null) return 0;
+  if (aTimestamp === null) return 1;
+  if (bTimestamp === null) return -1;
+  return aTimestamp - bTimestamp;
 };
 
 const compareCandidates = (
@@ -268,6 +344,22 @@ const compareCandidates = (
   b: IndexCandidate,
   query: AdminUsersPageQuery
 ): number => {
+  if (query.sortBy === "createdAt") {
+    const dateCmp = compareCreatedAt(a, b);
+    if (dateCmp !== 0) {
+      const aMissing = getCreatedAtTimestamp(a.createdAt) === null;
+      const bMissing = getCreatedAtTimestamp(b.createdAt) === null;
+      if (aMissing || bMissing) return dateCmp;
+      return query.sortOrder === "asc" ? dateCmp : -dateCmp;
+    }
+    if (a.activityRank !== b.activityRank) {
+      return a.activityRank - b.activityRank;
+    }
+    const nameCmp = compareDisplayName(a, b);
+    if (nameCmp !== 0) return nameCmp;
+    return a.userId.localeCompare(b.userId);
+  }
+
   if (a.activityRank !== b.activityRank) {
     return a.activityRank - b.activityRank;
   }
@@ -279,33 +371,10 @@ const compareCandidates = (
     const bOrder = STATUS_ORDER[b.participantStatus ?? ""] ?? 99;
     cmp = aOrder - bOrder;
     if (cmp === 0) {
-      cmp = a.displayName.localeCompare(b.displayName, undefined, {
-        sensitivity: "base",
-      });
-    }
-  } else if (query.sortBy === "createdAt") {
-    const aTimestamp = getCreatedAtTimestamp(a.createdAt);
-    const bTimestamp = getCreatedAtTimestamp(b.createdAt);
-
-    if (aTimestamp === null && bTimestamp === null) {
-      cmp = 0;
-    } else if (aTimestamp === null) {
-      cmp = 1;
-    } else if (bTimestamp === null) {
-      cmp = -1;
-    } else {
-      cmp = aTimestamp - bTimestamp;
-    }
-
-    if (cmp === 0) {
-      cmp = a.displayName.localeCompare(b.displayName, undefined, {
-        sensitivity: "base",
-      });
+      cmp = compareDisplayName(a, b);
     }
   } else {
-    cmp = a.displayName.localeCompare(b.displayName, undefined, {
-      sensitivity: "base",
-    });
+    cmp = compareDisplayName(a, b);
   }
 
   if (cmp === 0) {
@@ -362,7 +431,7 @@ const buildRegisteredCandidates = (
 
     const candidate: IndexCandidate = {
       userId,
-      activityRank: 2,
+      activityRank: 4,
       entityType,
       isMod: index.modUserIds.has(userId),
       displayName,
@@ -382,9 +451,14 @@ const buildRegisteredCandidates = (
         participant.reactivation_requested;
       candidate.participantReactivationStatus =
         participant.reactivation_status;
+      const payment = index.paymentByUserId.get(userId);
+      const addons = index.addonsByUserId.get(userId);
+      candidate.paymentStatus = payment?.paymentStatus ?? null;
+      candidate.addonsPendingCount = addons?.pendingCount ?? 0;
+      candidate.addonsPaidCount = addons?.paidCount ?? 0;
     }
 
-    candidate.activityRank = resolveActivityRank(candidate);
+    candidate.activityRank = resolveAdminUserActivityRank(candidate);
     candidates.push(candidate);
   }
 
@@ -404,7 +478,7 @@ const buildAuthOnlyCandidates = (
     const email = authUser.email?.trim() || null;
     candidates.push({
       userId: authUser.id,
-      activityRank: 3,
+      activityRank: resolveAdminUserActivityRank({ isAuthOnly: true }),
       entityType: "visitor",
       isMod: modUserIds.has(authUser.id),
       displayName: email || "Unnamed User",
@@ -536,7 +610,9 @@ export const buildAdminUsersPageSearchParams = (
   params.set("page", String(clamped.page));
   params.set("limit", String(clamped.limit));
   if (clamped.search) params.set("search", clamped.search);
-  if (clamped.category !== "all") params.set("category", clamped.category);
+  if (clamped.category !== "participant") {
+    params.set("category", clamped.category);
+  }
   if (clamped.createdAtFilter !== "all") {
     params.set("createdAt", clamped.createdAtFilter);
   }
@@ -555,8 +631,14 @@ export const buildAdminUsersPageSearchParams = (
   if (clamped.reactivationStatusFilter !== "all") {
     params.set("reactivation", clamped.reactivationStatusFilter);
   }
-  if (clamped.sortBy !== "name") params.set("sortBy", clamped.sortBy);
-  if (clamped.sortOrder !== "asc") params.set("sortOrder", clamped.sortOrder);
+  if (clamped.paymentFilter !== "all") {
+    params.set("payment", clamped.paymentFilter);
+  }
+  if (clamped.addonFilter !== "all") {
+    params.set("addons", clamped.addonFilter);
+  }
+  if (clamped.sortBy !== "createdAt") params.set("sortBy", clamped.sortBy);
+  if (clamped.sortOrder !== "desc") params.set("sortOrder", clamped.sortOrder);
   return params;
 };
 
@@ -567,7 +649,8 @@ export const parseAdminUsersPageSearchParams = (
     page: Number(searchParams.get("page") ?? "1"),
     limit: Number(searchParams.get("limit") ?? String(ADMIN_USERS_PAGE_SIZE)),
     search: searchParams.get("search") ?? "",
-    category: (searchParams.get("category") as AdminUsersCategory) ?? "all",
+    category:
+      (searchParams.get("category") as AdminUsersCategory) ?? "participant",
     createdAtFilter:
       (searchParams.get("createdAt") as AdminUsersCreatedAtFilter) ?? "all",
     participantStatus: searchParams.get("participantStatus") ?? "all",
@@ -575,6 +658,9 @@ export const parseAdminUsersPageSearchParams = (
     activeFilter: searchParams.get("active") ?? "all",
     specialProgramFilter: searchParams.get("special") ?? "all",
     reactivationStatusFilter: searchParams.get("reactivation") ?? "all",
-    sortBy: (searchParams.get("sortBy") as AdminUsersSortBy) ?? "name",
-    sortOrder: (searchParams.get("sortOrder") as "asc" | "desc") ?? "asc",
+    paymentFilter:
+      (searchParams.get("payment") as AdminUsersPaymentFilter) ?? "all",
+    addonFilter: (searchParams.get("addons") as AdminUsersAddonFilter) ?? "all",
+    sortBy: (searchParams.get("sortBy") as AdminUsersSortBy) ?? "createdAt",
+    sortOrder: (searchParams.get("sortOrder") as "asc" | "desc") ?? "desc",
   });

@@ -2,6 +2,7 @@
 
 import { ParticipantDetailsForm } from "@/app/dashboard/[userId]/participant-details/participant-details-form";
 import type { ParticipantProfileData } from "@/lib/dashboard/get-participant-profile-data";
+import type { PaymentView } from "@/lib/payments/get-participant-payment-view";
 import type { PressKitLink } from "@/schemas/mainSchema";
 
 type ParticipantDetailsClientProps = {
@@ -9,6 +10,7 @@ type ParticipantDetailsClientProps = {
   isMod: boolean;
   profileData: ParticipantProfileData;
   pressKitLinks: PressKitLink[];
+  payment: PaymentView | null;
 };
 
 export const ParticipantDetailsClient = ({
@@ -16,6 +18,7 @@ export const ParticipantDetailsClient = ({
   isMod,
   profileData,
   pressKitLinks,
+  payment,
 }: ParticipantDetailsClientProps) => (
   <ParticipantDetailsForm
     key={targetUserId}
@@ -28,5 +31,6 @@ export const ParticipantDetailsClient = ({
     planMaxImages={profileData.planMaxImages}
     plans={profileData.plans}
     pressKitLinks={pressKitLinks}
+    payment={payment}
   />
 );

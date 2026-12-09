@@ -12,7 +12,8 @@ export type NewsletterActionResult =
   | { status: 400; success: false; error: string }
   | { status: 500; success: false; error: string };
 
-const MAILCHIMP_COMPANY_MERGE_FIELD = "MMERGE6";
+const DEFAULT_COMPANY_MERGE_FIELD = "MMERGE6";
+const COMPANY_MERGE_FIELD_DISABLED = "none";
 const MAILCHIMP_SUBSCRIBED_STATUS = "subscribed";
 const MAILCHIMP_PENDING_STATUS = "pending";
 const MAILCHIMP_FETCH_TIMEOUT_MS = 5_000;
@@ -21,6 +22,21 @@ type MailchimpConfig = {
   apiKey: string;
   audienceId: string;
   serverPrefix: string;
+  companyMergeField: string | null;
+};
+
+export const resolveCompanyMergeField = (raw: string | undefined): string | null => {
+  if (raw === undefined) {
+    return DEFAULT_COMPANY_MERGE_FIELD;
+  }
+
+  const trimmed = raw.trim();
+
+  if (!trimmed || trimmed.toLowerCase() === COMPANY_MERGE_FIELD_DISABLED) {
+    return null;
+  }
+
+  return trimmed;
 };
 
 type MailchimpMemberResponse = {
@@ -50,6 +66,7 @@ const getMailchimpConfig = (): MailchimpConfig | null => {
     apiKey,
     audienceId,
     serverPrefix,
+    companyMergeField: resolveCompanyMergeField(process.env.MAILCHIMP_COMPANY_MERGE_FIELD),
   };
 };
 
@@ -62,11 +79,21 @@ const buildMemberUrl = (config: MailchimpConfig, subscriberHash: string): string
 const buildAuthHeader = (apiKey: string): string =>
   `Basic ${Buffer.from(`newsletter:${apiKey}`).toString("base64")}`;
 
-const buildMergeFields = (payload: NewsletterPayload): Record<string, string> => ({
-  FNAME: payload.firstName,
-  LNAME: payload.lastName,
-  [MAILCHIMP_COMPANY_MERGE_FIELD]: payload.companyName ?? "",
-});
+export const buildNewsletterMergeFields = (
+  payload: NewsletterPayload,
+  companyMergeField: string | null,
+): Record<string, string> => {
+  const fields: Record<string, string> = {
+    FNAME: payload.firstName,
+    LNAME: payload.lastName,
+  };
+
+  if (companyMergeField) {
+    fields[companyMergeField] = payload.companyName ?? "";
+  }
+
+  return fields;
+};
 
 const mailchimpFetch = async (
   url: string,
@@ -196,7 +223,7 @@ const subscribeToMailchimp = async (
 ): Promise<NewsletterActionResult> => {
   const normalizedEmail = normalizeEmail(payload.email);
   const subscriberHash = createSubscriberHash(normalizedEmail);
-  const mergeFields = buildMergeFields(payload);
+  const mergeFields = buildNewsletterMergeFields(payload, config.companyMergeField);
 
   let existingMember: MailchimpMemberResponse | null;
 

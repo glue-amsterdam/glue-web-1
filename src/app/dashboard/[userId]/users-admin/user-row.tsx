@@ -7,6 +7,7 @@ import type { AdminUserDetail, AdminUserListItem } from "@/types/admin-user";
 import UserDetailAccordion from "@/app/dashboard/[userId]/users-admin/user-detail-accordion";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getDashboardHomePath } from "@/lib/users/get-dashboard-home-path";
+import { paymentStatusLabel } from "@/app/dashboard/[userId]/users-admin/payment-labels";
 
 const rowActionClassName =
   "text-xs border border-gray-300 rounded px-2 py-1";
@@ -18,16 +19,50 @@ export type UserRowProps = {
   detail?: AdminUserDetail;
   isLoadingDetail: boolean;
   detailError?: string;
+  showEntityType?: boolean;
   onToggleExpand: (userId: string) => void;
   onToggleSelect: (userId: string, checked: boolean) => void;
   onModStatusChange?: (userId: string, isMod: boolean) => void;
 };
 
+const statusChipClass =
+  "inline-flex items-center whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] leading-none";
+
 const statusTextClass = (status?: string): string => {
-  if (status === "accepted") return "text-green-700";
-  if (status === "declined") return "text-red-700";
-  if (status === "pending") return "text-yellow-700";
-  return "text-gray-600";
+  if (status === "accepted") return "border-green-200 bg-green-50 text-green-700";
+  if (status === "declined") return "border-red-200 bg-red-50 text-red-700";
+  if (status === "pending") return "border-yellow-200 bg-yellow-50 text-yellow-800";
+  return "border-gray-200 bg-gray-50 text-gray-600";
+};
+
+const paymentTextClass = (status?: string | null): string => {
+  if (status === "paid") return "border-green-200 bg-green-50 text-green-700";
+  if (
+    status === "awaiting_approval" ||
+    status === "awaiting_invoice" ||
+    status === "awaiting_payment"
+  ) {
+    return "border-orange-200 bg-orange-50 text-orange-700";
+  }
+  return "border-gray-200 bg-gray-50 text-gray-600";
+};
+
+const addonBadge = (
+  user: AdminUserListItem
+): { label: string; className: string } | null => {
+  if ((user.addonsPendingCount ?? 0) > 0) {
+    return {
+      label: "addons pending",
+      className: "border-orange-200 bg-orange-50 text-orange-700",
+    };
+  }
+  if ((user.addonsPaidCount ?? 0) > 0) {
+    return {
+      label: "addons paid",
+      className: "border-green-200 bg-green-50 text-green-700",
+    };
+  }
+  return null;
 };
 
 const formatCreatedAt = (createdAt: string | null): string => {
@@ -40,34 +75,63 @@ const formatCreatedAt = (createdAt: string | null): string => {
 export const UserStatusIndicators = ({ user }: { user: AdminUserListItem }) => {
   if (user.entityType !== "participant") {
     if (user.isMod) {
-      return <span className="text-yellow-700">moderator</span>;
+      return (
+        <span
+          className={`${statusChipClass} border-yellow-200 bg-yellow-50 text-yellow-700`}
+        >
+          moderator
+        </span>
+      );
     }
 
     return <span className="text-gray-400">—</span>;
   }
 
+  const addons = addonBadge(user);
+
   return (
-    <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-xs md:text-sm">
+    <div className="flex max-w-full flex-wrap items-center gap-1">
       {user.participantStatus && (
-        <span className={statusTextClass(user.participantStatus)}>
+        <span className={`${statusChipClass} ${statusTextClass(user.participantStatus)}`}>
           {user.participantStatus}
         </span>
       )}
       {user.participantIsActive === false && (
-        <span className="text-red-700">inactive</span>
+        <span className={`${statusChipClass} border-red-200 bg-red-50 text-red-700`}>
+          inactive
+        </span>
       )}
       {user.participantIsSticky && (
-        <span className="text-yellow-600" title="Sticky">
+        <span
+          className={`${statusChipClass} border-yellow-200 bg-yellow-50 text-yellow-700`}
+          title="Sticky"
+        >
           sticky
         </span>
       )}
       {user.participantCategory && user.participantCategory !== "standard" && (
-        <span className="text-purple-700">{user.participantCategory}</span>
+        <span
+          className={`${statusChipClass} border-purple-200 bg-purple-50 text-purple-700`}
+        >
+          {user.participantCategory}
+        </span>
       )}
       {user.participantReactivationRequested &&
         user.participantReactivationStatus === "pending" && (
-          <span className="text-orange-700">reactivation</span>
+          <span
+            className={`${statusChipClass} border-orange-200 bg-orange-50 text-orange-700`}
+          >
+            reactivation
+          </span>
         )}
+      {user.paymentStatus && (
+        <span className={`${statusChipClass} ${paymentTextClass(user.paymentStatus)}`}>
+          {paymentStatusLabel(user.paymentStatus)}
+        </span>
+      )}
+      {addons && (
+        <span className={`${statusChipClass} ${addons.className}`}>{addons.label}</span>
+      )}
     </div>
   );
 };
@@ -186,6 +250,11 @@ export const UserRowMobile = ({
           <p className="text-xs text-gray-500 mt-0.5">
             {formatCreatedAt(user.createdAt)}
           </p>
+          {(user.entityType === "participant" || user.isMod) && (
+            <div className="mt-1">
+              <UserStatusIndicators user={user} />
+            </div>
+          )}
         </div>
         <UserRowActions
           user={user}
@@ -213,6 +282,7 @@ export const UserRowDesktop = ({
   detail,
   isLoadingDetail,
   detailError,
+  showEntityType = true,
   onToggleExpand,
   onToggleSelect,
   onModStatusChange,
@@ -239,10 +309,12 @@ export const UserRowDesktop = ({
         >
           {user.displayName}
         </td>
-        <td className="px-3 py-2 capitalize text-gray-700 whitespace-nowrap">
-          {user.entityType}
-        </td>
-        <td className="px-3 py-2 align-top">
+        {showEntityType && (
+          <td className="whitespace-nowrap px-3 py-2 capitalize text-gray-700">
+            {user.entityType}
+          </td>
+        )}
+        <td className="min-w-0 overflow-hidden px-3 py-2 align-top">
           <UserStatusIndicators user={user} />
         </td>
         <td
@@ -267,11 +339,12 @@ export const UserRowDesktop = ({
 
       {isExpanded && (
         <tr className="border-b border-gray-100">
-          <td colSpan={7} className="p-0">
+          <td colSpan={showEntityType ? 7 : 6} className="p-0">
             <UserRowExpandPanel
               isLoadingDetail={isLoadingDetail}
               detailError={detailError}
               detail={detail}
+              onModStatusChange={onModStatusChange}
             />
           </td>
         </tr>

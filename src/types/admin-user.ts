@@ -16,6 +16,13 @@ export type AdminUserListItem = {
   participantCategory?: string;
   participantReactivationRequested?: boolean;
   participantReactivationStatus?: string | null;
+  paymentStatus?: string | null;
+  paymentRegime?: string | null;
+  planLabel?: string | null;
+  paymentTotal?: number | null;
+  paymentCurrency?: string | null;
+  addonsPendingCount?: number;
+  addonsPaidCount?: number;
   hasVisitorData?: boolean;
   visitorFirstName?: string | null;
   visitorLastName?: string | null;
@@ -36,6 +43,27 @@ export type AdminVisitorData = {
   area_id: string | null;
 };
 
+export type AdminUserPayment = {
+  planLabel: string;
+  regime: string;
+  status: string;
+  totalAmount: number;
+  currency: string;
+};
+
+export type AdminUserAddonLine = {
+  lineId: string;
+  orderId: string;
+  label: string;
+  quantity: number;
+  unitPrice: number;
+  currency: string;
+  status: "pending" | "paid";
+  source: "application" | "addon_order";
+  molliePaymentId: string | null;
+  molliePaymentLinkId: string | null;
+};
+
 export type AdminUserDetail = {
   userId: string;
   entityType: AdminEntityType;
@@ -43,6 +71,8 @@ export type AdminUserDetail = {
   email: string | null;
   isMod: boolean;
   createdAt: string | null;
+  payment?: AdminUserPayment | null;
+  addonPurchases?: AdminUserAddonLine[];
   visitorData?: AdminVisitorData;
   participantDetails?: ParticipantDetails;
   invoiceData?: {

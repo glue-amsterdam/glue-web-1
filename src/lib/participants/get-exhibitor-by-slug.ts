@@ -18,8 +18,10 @@ import {
 } from "./exhibitor-detail-types";
 import { resolveExhibitorDetailNavigation } from "./exhibitor-detail-navigation";
 import {
+  fetchPaidParticipantIds,
   getTourStatus,
   getStickyParticipantIds,
+  hasClearedParticipantPayment,
   isParticipantEligibleForExhibitorsList,
   isParticipantPubliclyVisible,
   isParticipantSticky,
@@ -425,6 +427,10 @@ export const getExhibitorBySlug = async (
 
   if (row.status === "accepted" && !isSticky) {
     if (!isParticipantPubliclyVisible(row, tourStatus)) {
+      throw new ExhibitorNotFoundError();
+    }
+    const paidIds = await fetchPaidParticipantIds(supabase);
+    if (!hasClearedParticipantPayment(row.user_id, paidIds)) {
       throw new ExhibitorNotFoundError();
     }
   }

@@ -30,6 +30,8 @@ export function ModeratorSettings({
   onReconsiderRequest,
   renderReactivationDetails,
   targetUserId,
+  onAccept,
+  onDecline,
   onSave,
   isSubmitting,
 }: {
@@ -38,6 +40,8 @@ export function ModeratorSettings({
   onReconsiderRequest: () => void;
   renderReactivationDetails: () => React.ReactNode;
   targetUserId: string;
+  onAccept: () => void;
+  onDecline: () => void;
   onSave: () => void;
   isSubmitting: boolean;
 }) {
@@ -61,7 +65,7 @@ export function ModeratorSettings({
               <Button
                 type="button"
                 variant={field.value === "accepted" ? "default" : "outline"}
-                onClick={() => field.onChange("accepted")}
+                onClick={onAccept}
                 className={
                   field.value === "accepted"
                     ? "bg-green-500 hover:bg-green-600"
@@ -73,7 +77,7 @@ export function ModeratorSettings({
               <Button
                 type="button"
                 variant={field.value === "declined" ? "default" : "outline"}
-                onClick={() => field.onChange("declined")}
+                onClick={onDecline}
                 className={
                   field.value === "declined"
                     ? "bg-red-500 hover:bg-red-600"

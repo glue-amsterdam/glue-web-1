@@ -1,3 +1,4 @@
+import LoadingSpinner from "@/app/components/LoadingSpinner";
 import RejectedAccess from "@/app/dashboard/[userId]/rejected-access";
 import DashboardMenu from "@/app/dashboard/components/dashboard-menu";
 import DashboardPendingGate from "@/app/dashboard/components/dashboard-pending-gate";
@@ -9,7 +10,7 @@ import {
   getDashboardSubjectProfile,
 } from "@/lib/metadata/build-dashboard-metadata";
 import type { Metadata } from "next";
-import React from "react";
+import React, { Suspense } from "react";
 
 export async function generateMetadata({
   params,
@@ -61,13 +62,28 @@ export default async function DashboardLayout({
           targetParticipantSlug={subjectProfile?.slug ?? null}
         />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain py-4">
-          <DashboardPendingGate
-            isPendingLimitedAccess={auth.isPendingLimitedAccess}
-            displayName={auth.displayName}
-            targetUserId={targetUserId}
+          <Suspense
+            fallback={
+              <div
+                className="flex h-full items-center justify-center"
+                role="status"
+                aria-live="polite"
+                aria-label="Loading dashboard"
+              >
+                <LoadingSpinner />
+              </div>
+            }
           >
-            {children}
-          </DashboardPendingGate>
+            <DashboardPendingGate
+              isPendingLimitedAccess={auth.isPendingLimitedAccess}
+              access={auth.access}
+              settlementChannel={auth.settlementChannel}
+              displayName={auth.displayName}
+              targetUserId={targetUserId}
+            >
+              {children}
+            </DashboardPendingGate>
+          </Suspense>
         </div>
       </MainContainer>
     </section>

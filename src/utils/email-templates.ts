@@ -196,13 +196,25 @@ export const getAllDefaultEmailTemplates = (): Record<
   }
 > => {
   return {
+    "participant-approved-external": {
+      subject: "Your GLUE application is approved",
+      html_content: `<p>Hi {{user_name}},</p><p>Your application is approved. Your profile stays limited until we unlock it.</p><p><a href="{{dashboard_url}}">Dashboard</a></p>`,
+      description:
+        "Sent on approval when payment will be arranged outside Mollie",
+    },
+    "participant-payment-confirmed": {
+      subject: "Your GLUE profile is unlocked",
+      html_content: `<p>Hi {{user_name}},</p><p>Your profile is unlocked.</p><p><a href="{{dashboard_url}}">Dashboard</a></p>`,
+      description:
+        "Sent when a moderator unlocks a profile after an outside payment",
+    },
     "participant-accepted": {
       subject: "Your Participant Application Has Been Accepted",
       html_content: `<h1>Hello {{email}}</h1>
         <p>Congratulations! Your application to become a GLUE participant has been accepted.</p>
         <p>You can now start modifying your participant data and creating events.</p>
         <p>Log in to your account to get started!</p>`,
-      description: "Sent when a participant application is accepted",
+      description: "Sent when a participation payment is confirmed",
     },
     "participant-reactivated": {
       subject: "Your GLUE Account Has Been Reactivated",
@@ -240,6 +252,16 @@ export const getAllDefaultEmailTemplates = (): Record<
         <p>If you did not request this, you can ignore this email.</p>
         <p>Best regards,<br>The GLUE Team</p>`,
       description: "Sent when a user requests a password reset",
+    },
+    "addon-payment-confirmed": {
+      subject: "Your GLUE add-on purchase is confirmed",
+      html_content: `<p>Hi {{user_name}},</p><p>Payment {{amount}} received.</p><p><a href="{{dashboard_url}}">View your add-ons</a></p>`,
+      description: "Sent when an add-on purchase is paid",
+    },
+    "participant-payment-needs-refund": {
+      subject: "GLUE payment needs a manual refund",
+      html_content: `<p>A payment arrived for a canceled order. Payment {{payment_url}}, user {{user_name}}, amount {{amount}}.</p>`,
+      description: "Sent to admins when a payment arrives for a canceled order",
     },
   };
 };

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { invoiceDataTypeSchema } from "@/schemas/invoiceSchemas";
+import { applicationPaymentFieldsSchema } from "@/schemas/paymentSchemas";
 import {
   mapInfoFieldsFromData,
   mapInfoFieldsSchema,
@@ -33,19 +34,38 @@ const participantApplicationFieldsSchema = z
   .merge(invoiceDataTypeSchema)
   .merge(participantExtraDataSchema)
   .merge(mapInfoFieldsSchema)
-  .merge(termsAcceptedSchema);
+  .merge(termsAcceptedSchema)
+  .merge(applicationPaymentFieldsSchema);
+
+const refinePaymentChoice = (
+  data: {
+    requires_po_or_vendor?: boolean;
+    billing_details?: unknown;
+  },
+  ctx: z.RefinementCtx
+) => {
+  if (data.requires_po_or_vendor && !data.billing_details) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "Billing details are required when a PO or vendor number is needed",
+      path: ["billing_details"],
+    });
+  }
+};
 
 export const participantApplicationSchema =
-  participantApplicationFieldsSchema.superRefine((data, ctx) =>
-    refineMapInfoLocation(mapInfoFieldsFromData(data), ctx)
-  );
+  participantApplicationFieldsSchema.superRefine((data, ctx) => {
+    refineMapInfoLocation(mapInfoFieldsFromData(data), ctx);
+    refinePaymentChoice(data, ctx);
+  });
 
 export const participantApplicationWithAccountSchema =
   participantApplicationFieldsSchema
     .merge(visitorParticipantAccountSchema)
-    .superRefine((data, ctx) =>
-      refineMapInfoLocation(mapInfoFieldsFromData(data), ctx)
-    );
+    .superRefine((data, ctx) => {
+      refineMapInfoLocation(mapInfoFieldsFromData(data), ctx);
+      refinePaymentChoice(data, ctx);
+    });
 
 export const reactivationFullSubmissionSchema =
   reactivationRequestSubmissionFieldsSchema
@@ -55,11 +75,14 @@ export const reactivationFullSubmissionSchema =
       refineMapInfoLocation(mapInfoFieldsFromData(data), ctx)
     );
 
-export const reactivationApplicationSchema = z.object({
-  intent: z.literal("reactivation"),
-  plan_id: z.string().uuid(),
-  reactivation: reactivationFullSubmissionSchema,
-});
+export const reactivationApplicationSchema = z
+  .object({
+    intent: z.literal("reactivation"),
+    plan_id: z.string().uuid(),
+    reactivation: reactivationFullSubmissionSchema,
+  })
+  .merge(applicationPaymentFieldsSchema)
+  .superRefine((data, ctx) => refinePaymentChoice(data, ctx));
 
 export type ParticipationIntent = z.infer<typeof participationIntentSchema>;
 export type ParticipantApplicationInput = z.infer<

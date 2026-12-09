@@ -3,8 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlanType } from "@/schemas/plansSchema";
-import { InvoiceStep } from "@/components/participate/invoice-step";
-import type { InvoiceDataType } from "@/schemas/invoiceSchemas";
+import {
+  AddonsStep,
+  type AddonSelection,
+  type ParticipateAddon,
+} from "@/components/participate/addons-step";
+import { InvoiceStep, type InvoiceStepResult } from "@/components/participate/invoice-step";
 import { ParticipantExtraDataStep } from "@/components/participate/participant-extra-data-step";
 import type { ParticipantExtraDataFormData } from "@/schemas/participantExtraDataSchema";
 import {
@@ -27,6 +31,7 @@ type ParticipationWizardProps = {
   participateBackHref: string;
   termsContent: string;
   prefilledEmail?: string | null;
+  addons: ParticipateAddon[];
 };
 
 /**
@@ -39,16 +44,24 @@ export const ParticipationWizard = ({
   participateBackHref,
   termsContent,
   prefilledEmail,
+  addons,
 }: ParticipationWizardProps) => {
   const router = useRouter();
   const { toast } = useToast();
   const { login } = useAuth();
   const { intent, isAuthenticated, sectionStatus } = formContext;
 
-  const [step, setStep] = useState(1);
+  const hasAddons = addons.length > 0;
+  const [step, setStep] = useState(hasAddons ? 1 : 2);
   const [loading, setLoading] = useState(false);
-  const [invoiceData, setInvoiceData] = useState<InvoiceDataType | null>(
+  const [invoiceData, setInvoiceData] = useState<InvoiceStepResult | null>(
     formContext.initialValues.invoice
+      ? {
+          ...formContext.initialValues.invoice,
+          requires_po_or_vendor: false,
+          billing_details: null,
+        }
+      : null
   );
   const [extraData, setExtraData] = useState<ParticipantExtraDataFormData | null>(
     formContext.initialValues.extra
@@ -59,13 +72,14 @@ export const ParticipationWizard = ({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [accountData, setAccountData] =
     useState<VisitorParticipantAccountValues | null>(null);
+  const [addonSelections, setAddonSelections] = useState<AddonSelection[]>([]);
 
   const isReactivation = intent === "reactivation";
   const showAccountStep = !isAuthenticated && intent === "new";
   const hasFinalStep = showAccountStep;
 
   const handleBack = () => {
-    if (step === 1) {
+    if (step === 1 || (step === 2 && !hasAddons)) {
       router.push(participateBackHref);
       return;
     }
@@ -73,7 +87,7 @@ export const ParticipationWizard = ({
   };
 
   const submitReactivation = async (
-    invoice: InvoiceDataType,
+    invoice: InvoiceStepResult,
     extra: ParticipantExtraDataFormData,
     map: MapInfo,
     acceptedTerms: boolean
@@ -88,6 +102,9 @@ export const ParticipationWizard = ({
         body: JSON.stringify({
           intent: "reactivation",
           plan_id: plan.plan_id,
+          addons: addonSelections,
+          requires_po_or_vendor: invoice.requires_po_or_vendor,
+          billing_details: invoice.billing_details,
           reactivation: {
             plan_id: plan.plan_id,
             plan_type: plan.plan_type,
@@ -140,7 +157,7 @@ export const ParticipationWizard = ({
   const submitApplication = async (
     account?: VisitorParticipantAccountValues,
     acceptedTerms?: boolean,
-    invoiceOverride?: InvoiceDataType,
+    invoiceOverride?: InvoiceStepResult,
   ) => {
     const invoice = invoiceOverride ?? invoiceData;
     const resolvedTerms = acceptedTerms ?? termsAccepted;
@@ -158,6 +175,9 @@ export const ParticipationWizard = ({
         ...invoice,
         ...extraData,
         ...mapInfo,
+        addons: addonSelections,
+        requires_po_or_vendor: invoice.requires_po_or_vendor,
+        billing_details: invoice.billing_details,
         termsAccepted: resolvedTerms,
         ...(account ?? {}),
       };
@@ -232,14 +252,14 @@ export const ParticipationWizard = ({
 
   const handleMapSubmit = (data: MapInfo) => {
     setMapInfo(data);
-    setStep(3);
+    setStep(4);
   };
 
-  const handleInvoiceSubmit = (data: InvoiceDataType) => {
+  const handleInvoiceSubmit = (data: InvoiceStepResult) => {
     setInvoiceData(data);
 
     if (hasFinalStep) {
-      setStep(4);
+      setStep(5);
       return;
     }
 
@@ -268,7 +288,23 @@ export const ParticipationWizard = ({
 
   return (
     <MainContainer className="terms-and-conditions-padding pb-(--site-footer-h) min-h-dvh flex flex-col">
-      {step === 1 && (
+      {step === 1 && hasAddons && (
+        <>
+          <HeadlineWCross title="Add-ons" closeFallbackHref={participateBackHref} />
+          <AddonsStep
+            planPrice={Number(plan.plan_price)}
+            planCurrency={plan.plan_currency}
+            addons={addons}
+            defaultSelections={addonSelections}
+            onSubmit={(selections) => {
+              setAddonSelections(selections);
+              setStep(2);
+            }}
+            onBack={handleBack}
+          />
+        </>
+      )}
+      {step === 2 && (
         <>
           <HeadlineWCross
             title="Participant Information"
@@ -278,13 +314,13 @@ export const ParticipationWizard = ({
             defaultValues={extraData ?? undefined}
             onSubmit={(data) => {
               setExtraData(data);
-              setStep(2);
+              setStep(3);
             }}
             onBack={handleBack}
           />
         </>
       )}
-      {step === 2 && (
+      {step === 3 && (
         <>
        
           <HeadlineWCross title="Location" closeFallbackHref={participateBackHref} />
@@ -296,7 +332,7 @@ export const ParticipationWizard = ({
           />
         </>
       )}
-      {step === 3 && (
+      {step === 4 && (
         <>
       
           <HeadlineWCross
@@ -311,10 +347,11 @@ export const ParticipationWizard = ({
             termsContent={hasFinalStep ? undefined : termsContent}
             termsAccepted={termsAccepted}
             onTermsAcceptedChange={setTermsAccepted}
+            allowsInvoice={plan.allows_invoice}
           />
         </>
       )}
-      {step === 4 && showAccountStep && (
+      {step === 5 && showAccountStep && (
         <>
           <HeadlineWCross title="Account" closeFallbackHref={participateBackHref} />
           <VisitorAccountStep
@@ -335,7 +372,7 @@ export const ParticipationWizard = ({
           />
         </>
       )}
-      {loading && step !== 4 ? (
+      {loading && step !== 5 ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <LoadingSpinner />
         </div>

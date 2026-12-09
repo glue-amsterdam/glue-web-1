@@ -20,13 +20,26 @@ import { Textarea } from "@/components/ui/textarea";
 import { Plus, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { SaveChangesButton } from "@/app/admin/components/save-changes-button";
+import { MollieAccountField } from "@/components/admin/plans/mollie-account-field";
+import {
+  PlanLimitsFields,
+  type PlanAddonChoice,
+} from "@/components/admin/plans/plan-limits-fields";
+import type { MollieAccountOption } from "@/lib/mollie/accounts";
 
 interface PlanAddDialogProps {
+  mollieAccounts: MollieAccountOption[];
+  addons: PlanAddonChoice[];
   onSave: (newPlan: PlanAdminInput) => void;
   onClose: () => void;
 }
 
-export default function PlanAddDialog({ onSave, onClose }: PlanAddDialogProps) {
+export default function PlanAddDialog({
+  mollieAccounts,
+  addons,
+  onSave,
+  onClose,
+}: PlanAddDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
 
@@ -42,6 +55,9 @@ export default function PlanAddDialog({ onSave, onClose }: PlanAddDialogProps) {
       is_participant_enabled: true,
       plan_max_images: 3,
       max_events: 6,
+      allows_invoice: true,
+      allowed_addon_ids: [],
+      mollie_account_id: null,
     },
   });
 
@@ -65,10 +81,13 @@ export default function PlanAddDialog({ onSave, onClose }: PlanAddDialogProps) {
         title: "Plan created",
         description: `${data.plan_label} plan has been successfully created.`,
       });
-    } catch {
+    } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to create the plan. Please try again.",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to create the plan. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -157,6 +176,10 @@ export default function PlanAddDialog({ onSave, onClose }: PlanAddDialogProps) {
               )}
             </div>
             <div>
+              <MollieAccountField options={mollieAccounts} />
+            </div>
+            <PlanLimitsFields addons={addons} />
+            <div>
               <Label>Plan Items</Label>
               {fields.map((field, index) => (
                 <div
@@ -204,6 +227,9 @@ export default function PlanAddDialog({ onSave, onClose }: PlanAddDialogProps) {
                 "plan_items",
                 "plan_max_images",
                 "max_events",
+                "mollie_account_id",
+                "allows_invoice",
+                "allowed_addon_ids",
               ]}
               className="w-full"
             />

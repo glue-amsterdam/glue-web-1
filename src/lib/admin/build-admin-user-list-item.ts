@@ -63,6 +63,18 @@ export const buildAdminUserListItem = (
     item.participantCategory = participant.category;
     item.participantReactivationRequested = participant.reactivation_requested;
     item.participantReactivationStatus = participant.reactivation_status;
+
+    const payment = enrichment.paymentByUserId.get(authUser.id);
+    if (payment) {
+      item.paymentStatus = payment.paymentStatus;
+      item.paymentRegime = payment.paymentRegime;
+      item.planLabel = payment.planLabel;
+      item.paymentTotal = payment.totalAmount;
+      item.paymentCurrency = payment.currency;
+    }
+    const addons = enrichment.addonsByUserId.get(authUser.id);
+    item.addonsPendingCount = addons?.pendingCount ?? 0;
+    item.addonsPaidCount = addons?.paidCount ?? 0;
   }
 
   const visitor = enrichment.visitorByUserId.get(authUser.id);

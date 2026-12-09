@@ -13,15 +13,25 @@ import {
   invoiceDataTypeSchema,
   type InvoiceDataType,
 } from "@/schemas/invoiceSchemas";
+import {
+  billingDetailsSchema,
+  type BillingDetails,
+} from "@/schemas/paymentSchemas";
+
+export type InvoiceStepResult = InvoiceDataType & {
+  requires_po_or_vendor: boolean;
+  billing_details: BillingDetails | null;
+};
 
 type InvoiceStepProps = {
-  onSubmit: (data: InvoiceDataType) => void;
+  onSubmit: (data: InvoiceStepResult) => void;
   onBack: () => void;
   defaultValues?: Partial<InvoiceDataType>;
   submitLabel?: string;
   termsContent?: string;
   termsAccepted?: boolean;
   onTermsAcceptedChange?: (accepted: boolean) => void;
+  allowsInvoice?: boolean;
 };
 
 export const InvoiceStep = ({
@@ -32,10 +42,20 @@ export const InvoiceStep = ({
   termsContent,
   termsAccepted = false,
   onTermsAcceptedChange,
+  allowsInvoice = true,
 }: InvoiceStepProps) => {
   const showTerms = Boolean(termsContent);
   const [localTermsAccepted, setLocalTermsAccepted] = useState(termsAccepted);
   const [termsError, setTermsError] = useState<string | null>(null);
+  const [requiresPoOrVendor, setRequiresPoOrVendor] = useState(false);
+  const [billingError, setBillingError] = useState<string | null>(null);
+  const [vatNumber, setVatNumber] = useState("");
+  const [kvkNumber, setKvkNumber] = useState("");
+  const [accountsPayableName, setAccountsPayableName] = useState("");
+  const [invoiceEmail, setInvoiceEmail] = useState("");
+  const [poNumber, setPoNumber] = useState("");
+  const [vendorNumber, setVendorNumber] = useState("");
+  const [internalReference, setInternalReference] = useState("");
 
   const {
     control,
@@ -67,11 +87,35 @@ export const InvoiceStep = ({
       return;
     }
 
+    const invoiceRequested = allowsInvoice && requiresPoOrVendor;
+    let billingDetails: BillingDetails | null = null;
+    if (invoiceRequested) {
+      const parsed = billingDetailsSchema.safeParse({
+        vat_number: vatNumber,
+        kvk_number: kvkNumber || null,
+        accounts_payable_name: accountsPayableName,
+        invoice_email: invoiceEmail,
+        po_number: poNumber || null,
+        vendor_number: vendorNumber || null,
+        internal_reference: internalReference || null,
+      });
+      if (!parsed.success) {
+        setBillingError(parsed.error.issues[0]?.message ?? "Check the billing details");
+        return;
+      }
+      billingDetails = parsed.data;
+    }
+    setBillingError(null);
+
     if (showTerms) {
       onTermsAcceptedChange?.(true);
     }
 
-    onSubmit(data);
+    onSubmit({
+      ...data,
+      requires_po_or_vendor: invoiceRequested,
+      billing_details: billingDetails,
+    });
   };
 
   return (
@@ -166,6 +210,44 @@ export const InvoiceStep = ({
             )}
           />
         </div>
+
+        {allowsInvoice ? (
+          <fieldset className="mt-6 space-y-3">
+            <legend className="font-medium">
+              Does your company require a PO number or a vendor number on our invoice?
+            </legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="requires-po"
+                checked={!requiresPoOrVendor}
+                onChange={() => setRequiresPoOrVendor(false)}
+              />
+              No, send a payment link after approval
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="requires-po"
+                checked={requiresPoOrVendor}
+                onChange={() => setRequiresPoOrVendor(true)}
+              />
+              Yes, invoice us first
+            </label>
+            {requiresPoOrVendor ? (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <ParticipateFormField label="VAT number" name="vat_number" required value={vatNumber} onChange={setVatNumber} />
+                <ParticipateFormField label="KVK number" name="kvk_number" value={kvkNumber} onChange={setKvkNumber} />
+                <ParticipateFormField label="Accounts payable contact" name="accounts_payable_name" required value={accountsPayableName} onChange={setAccountsPayableName} />
+                <ParticipateFormField label="Invoice email" name="invoice_email" required value={invoiceEmail} onChange={setInvoiceEmail} />
+                <ParticipateFormField label="PO number" name="po_number" value={poNumber} onChange={setPoNumber} />
+                <ParticipateFormField label="Vendor number" name="vendor_number" value={vendorNumber} onChange={setVendorNumber} />
+                <ParticipateFormField label="Internal reference" name="internal_reference" value={internalReference} onChange={setInternalReference} />
+              </div>
+            ) : null}
+            {billingError ? <p className="text-red-600">{billingError}</p> : null}
+          </fieldset>
+        ) : null}
 
         {showTerms && termsContent ? (
           <div className="flex flex-col gap-4 pt-[15px] lg:pt-[30px]">

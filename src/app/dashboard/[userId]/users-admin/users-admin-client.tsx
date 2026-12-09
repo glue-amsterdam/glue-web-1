@@ -5,8 +5,17 @@ import UsersAdminPanel from "@/app/dashboard/[userId]/users-admin/admin-panel-co
 
 type Props = {
   initialData: AdminUsersPageResponse;
+  initialFocusUserId?: string | null;
 };
 
-export default function UsersAdminClient({ initialData }: Props) {
-  return <UsersAdminPanel initialData={initialData} />;
+export default function UsersAdminClient({
+  initialData,
+  initialFocusUserId = null,
+}: Props) {
+  return (
+    <UsersAdminPanel
+      initialData={initialData}
+      initialFocusUserId={initialFocusUserId}
+    />
+  );
 }

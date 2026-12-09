@@ -11,8 +11,10 @@ import {
   ADMIN_USERS_PAGE_SIZE,
   buildAdminUsersPageSearchParams,
   type AdminUsersCategory,
+  type AdminUsersAddonFilter,
   type AdminUsersCreatedAtFilter,
   type AdminUsersPageResponse,
+  type AdminUsersPaymentFilter,
   type AdminUsersSortBy,
 } from "@/lib/admin/get-admin-users-page";
 import { UsersReportDialog } from "@/app/dashboard/[userId]/users-admin/users-report-dialog";
@@ -70,10 +72,12 @@ const getVisiblePageNumbers = (
 
 interface UsersAdminPanelProps {
   initialData: AdminUsersPageResponse;
+  initialFocusUserId?: string | null;
 }
 
 export default function UsersAdminPanel({
   initialData,
+  initialFocusUserId = null,
 }: UsersAdminPanelProps) {
   const [users, setUsers] = useState<AdminUserListItem[]>(initialData.items);
   const [page, setPage] = useState(initialData.page);
@@ -82,9 +86,13 @@ export default function UsersAdminPanel({
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [category, setCategory] = useState<Category>("all");
+  const [searchTerm, setSearchTerm] = useState(initialFocusUserId ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(
+    initialFocusUserId ?? ""
+  );
+  const [category, setCategory] = useState<Category>(
+    initialFocusUserId ? "all" : "participant"
+  );
   const [selectedUsers, setSelectedUsers] = useState<Set<string>>(new Set());
   const [isDeleting, setIsDeleting] = useState(false);
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
@@ -102,16 +110,20 @@ export default function UsersAdminPanel({
   const [specialProgramFilter, setSpecialProgramFilter] = useState("all");
   const [reactivationStatusFilter, setReactivationStatusFilter] =
     useState("all");
+  const [paymentFilter, setPaymentFilter] =
+    useState<AdminUsersPaymentFilter>("all");
+  const [addonFilter, setAddonFilter] = useState<AdminUsersAddonFilter>("all");
   const [createdAtFilter, setCreatedAtFilter] =
     useState<CreatedAtFilter>("all");
 
-  const [sortBy, setSortBy] = useState<SortBy>("name");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [sortBy, setSortBy] = useState<SortBy>("createdAt");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [isReportDialogOpen, setIsReportDialogOpen] = useState(false);
 
   const { toast } = useToast();
   const skipFirstFetchRef = useRef(true);
   const requestIdRef = useRef(0);
+  const didFocusRef = useRef(false);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -125,7 +137,9 @@ export default function UsersAdminPanel({
     stickyFilter !== "all" ||
     activeFilter !== "all" ||
     specialProgramFilter !== "all" ||
-    reactivationStatusFilter !== "all";
+    reactivationStatusFilter !== "all" ||
+    paymentFilter !== "all" ||
+    addonFilter !== "all";
 
   const hasAnyFilterActive =
     hasParticipantFilterActive ||
@@ -149,6 +163,8 @@ export default function UsersAdminPanel({
         activeFilter,
         specialProgramFilter,
         reactivationStatusFilter,
+        paymentFilter,
+        addonFilter,
         sortBy,
         sortOrder,
       });
@@ -198,6 +214,8 @@ export default function UsersAdminPanel({
     activeFilter,
     specialProgramFilter,
     reactivationStatusFilter,
+    paymentFilter,
+    addonFilter,
     sortBy,
     sortOrder,
   ]);
@@ -261,6 +279,13 @@ export default function UsersAdminPanel({
       setLoadingDetailId(null);
     }
   };
+
+  useEffect(() => {
+    if (didFocusRef.current || !initialFocusUserId) return;
+    if (!users.some((user) => user.userId === initialFocusUserId)) return;
+    didFocusRef.current = true;
+    void handleToggleExpand(initialFocusUserId);
+  }, [initialFocusUserId, users]);
 
   const handleToggleSelect = (userId: string, checked: boolean) => {
     setSelectedUsers((prev) => {
@@ -342,9 +367,11 @@ export default function UsersAdminPanel({
     setActiveFilter("all");
     setSpecialProgramFilter("all");
     setReactivationStatusFilter("all");
+    setPaymentFilter("all");
+    setAddonFilter("all");
     setCreatedAtFilter("all");
-    setSortBy("name");
-    setSortOrder("asc");
+    setSortBy("createdAt");
+    setSortOrder("desc");
   };
 
   const handleSortByChange = (value: SortBy) => {
@@ -362,6 +389,7 @@ export default function UsersAdminPanel({
   };
 
   const showParticipantFilters = category === "participant";
+  const showEntityType = category !== "participant";
   const visiblePages = getVisiblePageNumbers(page, Math.max(totalPages, 0));
 
   return (
@@ -437,6 +465,8 @@ export default function UsersAdminPanel({
                 setActiveFilter("all");
                 setSpecialProgramFilter("all");
                 setReactivationStatusFilter("all");
+                setPaymentFilter("all");
+                setAddonFilter("all");
                 if (sortBy === "status") {
                   setSortBy("name");
                 }
@@ -556,6 +586,40 @@ export default function UsersAdminPanel({
               <option value="declined">Declined</option>
             </select>
           </label>
+          <label className="flex flex-col gap-0.5 text-xs text-gray-600">
+            Payment
+            <select
+              value={paymentFilter}
+              onChange={(e) =>
+                setPaymentFilter(e.target.value as AdminUsersPaymentFilter)
+              }
+              className={selectClass}
+              aria-label="Filter by payment status"
+            >
+              <option value="all">All</option>
+              <option value="needs_action">Needs action</option>
+              <option value="awaiting_approval">Awaiting approval</option>
+              <option value="awaiting_invoice">Awaiting invoice</option>
+              <option value="awaiting_payment">Awaiting payment</option>
+              <option value="paid">Paid</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-0.5 text-xs text-gray-600">
+            Add-ons
+            <select
+              value={addonFilter}
+              onChange={(e) =>
+                setAddonFilter(e.target.value as AdminUsersAddonFilter)
+              }
+              className={selectClass}
+              aria-label="Filter by add-ons"
+            >
+              <option value="all">All</option>
+              <option value="any">Any</option>
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+            </select>
+          </label>
         </div>
       )}
 
@@ -604,14 +668,38 @@ export default function UsersAdminPanel({
                   <th className="w-[5%] px-3 py-2 font-medium">
                     <span className="sr-only">Select</span>
                   </th>
-                  <th className="w-[19%] px-3 py-2 font-medium">Name</th>
-                  <th className="w-[10%] px-3 py-2 font-medium">Type</th>
-                  <th className="w-[15%] px-3 py-2 font-medium">Status</th>
-                  <th className="w-[20%] px-3 py-2 font-medium">Email</th>
-                  <th className="w-[13%] px-3 py-2 font-medium whitespace-nowrap">
+                  <th
+                    className={`px-3 py-2 font-medium ${
+                      showEntityType ? "w-[17%]" : "w-[20%]"
+                    }`}
+                  >
+                    Name
+                  </th>
+                  {showEntityType && (
+                    <th className="w-[10%] px-3 py-2 font-medium">Type</th>
+                  )}
+                  <th
+                    className={`px-3 py-2 font-medium ${
+                      showEntityType ? "w-[20%]" : "w-[26%]"
+                    }`}
+                  >
+                    Status
+                  </th>
+                  <th
+                    className={`px-3 py-2 font-medium ${
+                      showEntityType ? "w-[20%]" : "w-[22%]"
+                    }`}
+                  >
+                    Email
+                  </th>
+                  <th className="w-[12%] px-3 py-2 font-medium whitespace-nowrap">
                     Created
                   </th>
-                  <th className="w-[18%] px-3 py-2 font-medium text-right">
+                  <th
+                    className={`px-3 py-2 text-right font-medium ${
+                      showEntityType ? "w-[16%]" : "w-[15%]"
+                    }`}
+                  >
                     Actions
                   </th>
                 </tr>
@@ -626,6 +714,7 @@ export default function UsersAdminPanel({
                     detail={detailCache.get(user.userId)}
                     isLoadingDetail={loadingDetailId === user.userId}
                     detailError={detailErrors.get(user.userId)}
+                    showEntityType={showEntityType}
                     onToggleExpand={handleToggleExpand}
                     onToggleSelect={handleToggleSelect}
                     onModStatusChange={handleModStatusChange}

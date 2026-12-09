@@ -3,9 +3,13 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
+import {
+  findUnknownTemplateVariables,
+  getEmailTemplateCatalogEntry,
+} from "@/lib/email/email-template-catalog";
 import {
   Form,
   FormField,
@@ -27,15 +31,6 @@ const emailTemplateSchema = z.object({
 
 export type EmailTemplateFormValues = z.infer<typeof emailTemplateSchema>;
 
-/** Variables available per template slug (used for admin hint and test replacement) */
-const getTemplateVariableNames = (slug: string): string[] => {
-  const base = ["email", "user_name"];
-  if (slug === "password-reset") {
-    return [...base, "reset_link"];
-  }
-  return base;
-};
-
 interface EmailTemplateFormProps {
   template: {
     id: string;
@@ -56,8 +51,10 @@ export default function EmailTemplateForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [isSendingTest, setIsSendingTest] = useState(false);
+  const [copiedName, setCopiedName] = useState<string | null>(null);
   const { toast } = useToast();
   const router = useRouter();
+  const catalogEntry = getEmailTemplateCatalogEntry(template.slug);
 
   const form = useForm<EmailTemplateFormValues>({
     resolver: zodResolver(emailTemplateSchema),
@@ -66,6 +63,32 @@ export default function EmailTemplateForm({
       html_content: template.html_content,
     },
   });
+  const subject = form.watch("subject");
+  const htmlContent = form.watch("html_content");
+  const unknownVariables = findUnknownTemplateVariables(
+    template.slug,
+    subject ?? "",
+    htmlContent ?? ""
+  );
+
+  useEffect(() => {
+    if (!copiedName) return;
+    const timeout = window.setTimeout(() => setCopiedName(null), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [copiedName]);
+
+  const handleCopyVariable = async (name: string) => {
+    try {
+      await navigator.clipboard.writeText(`{{${name}}}`);
+      setCopiedName(name);
+    } catch {
+      toast({
+        title: "Could not copy",
+        description: "Copy the variable from the list instead.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleSubmit = async (data: EmailTemplateFormValues) => {
     setIsSubmitting(true);
@@ -165,6 +188,54 @@ export default function EmailTemplateForm({
         onSubmit={form.handleSubmit(handleSubmit)}
         className="space-y-6 text-black w-full max-w-full overflow-x-hidden px-1 md:px-4"
       >
+        {catalogEntry?.sent ? (
+          <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+            <p className="text-sm font-medium text-black">
+              Variables you can use in the subject and the body
+            </p>
+            <ul className="mt-2 space-y-2">
+              {catalogEntry.variables.map((variable) => (
+                <li
+                  key={variable.name}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <button
+                    type="button"
+                    className="rounded bg-gray-100 px-2 py-1 font-mono text-sm text-black"
+                    aria-label={`Copy {{${variable.name}}}`}
+                    onClick={() => handleCopyVariable(variable.name)}
+                  >
+                    {copiedName === variable.name
+                      ? "Copied"
+                      : `{{${variable.name}}}`}
+                  </button>
+                  <span className="text-sm text-black">
+                    {variable.description}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-sm text-black">
+            This template is not sent. Placeholders in the subject or body are
+            not replaced.
+          </p>
+        )}
+
+        {unknownVariables.length > 0 ? (
+          <p className="text-sm text-amber-800" role="status">
+            These placeholders are not replaced when the email is sent:{" "}
+            {unknownVariables.map((name, index) => (
+              <span key={name}>
+                {index > 0 ? ", " : null}
+                <code className="rounded bg-amber-100 px-1">{`{{${name}}}`}</code>
+              </span>
+            ))}
+            .
+          </p>
+        ) : null}
+
         <FormField
           control={form.control}
           name="subject"
@@ -175,7 +246,9 @@ export default function EmailTemplateForm({
                 <Input {...field} placeholder="Email subject" className="text-black w-full max-w-full" />
               </FormControl>
               <FormDescription className="text-black">
-                {`The subject line that will appear in the recipient's inbox.`}
+                {catalogEntry?.sent
+                  ? "Shown in the inbox. You can use the variables listed above."
+                  : "Shown in the inbox. This template is not sent."}
               </FormDescription>
               <FormMessage />
             </FormItem>
@@ -198,21 +271,9 @@ export default function EmailTemplateForm({
                 </div>
               </FormControl>
               <FormDescription className="text-black">
-                You can use variables{" "}
-                {(() => {
-                  const vars = getTemplateVariableNames(template.slug);
-                  const last = vars.length - 1;
-                  return vars.map((name, i) => (
-                    <span key={name}>
-                      {i > 0 && (i === last ? " and " : ", ")}
-                      <code className="bg-gray-100 px-1 rounded text-black">
-                        {"{{" + name + "}}"}
-                      </code>
-                    </span>
-                  ));
-                })()}{" "}
-                which will be replaced with actual values when the email is
-                sent.
+                {catalogEntry?.sent
+                  ? "Shown in the email body. You can use the same variables as the subject."
+                  : "Shown in the email body. This template is not sent."}
               </FormDescription>
               <FormMessage />
             </FormItem>

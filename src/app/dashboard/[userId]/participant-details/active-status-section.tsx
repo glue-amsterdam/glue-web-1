@@ -134,7 +134,6 @@ export function ParticipantActiveStatus({
   if (isActive) {
     return (<>
       <div className="base-text-size">
-        <p>Your account is currently active. You can edit your profile info, profile images, visiting hours.</p>
         <div className="flex items-center gap-2 mini-padding"> <p className="">Your profile is available at:</p>
           <BigButton
             mode="navbar"

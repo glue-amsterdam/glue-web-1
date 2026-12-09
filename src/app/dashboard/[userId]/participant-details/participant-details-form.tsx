@@ -24,6 +24,7 @@ import { ContactFields } from "@/app/dashboard/[userId]/participant-details/cont
 import { SocialMediaFields } from "@/app/dashboard/[userId]/participant-details/social-media-fields";
 import { PlanSettingsFields } from "@/app/dashboard/[userId]/participant-details/plan-settings-fields";
 import { ModeratorPanel } from "@/app/dashboard/[userId]/participant-details/moderator-panel";
+import type { PaymentView } from "@/lib/payments/get-participant-payment-view";
 import { ParticipantActiveStatus } from "@/app/dashboard/[userId]/participant-details/active-status-section";
 import { ParticipantSection } from "@/app/dashboard/[userId]/participant-details/participant-section";
 import { ProfileImageForm } from "@/app/dashboard/[userId]/profile-image/profile-image-form";
@@ -71,6 +72,7 @@ type ParticipantDetailsFormProps = {
   planMaxImages: number;
   plans: PlanType[];
   pressKitLinks: PressKitLink[];
+  payment: PaymentView | null;
 };
 
 export function ParticipantDetailsForm({
@@ -83,6 +85,7 @@ export function ParticipantDetailsForm({
   planMaxImages,
   plans,
   pressKitLinks,
+  payment,
 }: ParticipantDetailsFormProps) {
   const hasExistingRecord = Boolean(participantDetails);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -230,6 +233,7 @@ export function ParticipantDetailsForm({
                 targetUserId={targetUserId}
                 participantDetails={participantDetails}
                 hasExistingRecord={hasExistingRecord}
+                payment={payment}
               />
 
               <ParticipantSection title="Plan settings">
@@ -248,7 +252,7 @@ export function ParticipantDetailsForm({
           )}
 
           {!isMod && (
-            <ParticipantSection title="Tour participation" className="mini-padding">
+            <ParticipantSection title="" className="mini-padding">
               <ParticipantActiveStatus
                 onOpenReactivationModal={handleOpenReactivationFlow}
               />
@@ -332,16 +336,11 @@ export function ParticipantDetailsForm({
               readOnly={isProfileReadOnly}
             />
           </ParticipantSection>
-          <Separator />
+<div className="mini-padding">
+  
+</div>
 
-          <ParticipantSection id="invoice-data" title="Invoice data">
-            <InvoiceDataForm
-              initialData={invoiceData}
-              isMod={isMod}
-              targetUserId={targetUserId}
-              embedded
-            />
-          </ParticipantSection>
+        
         </div>
       </Form>
     </div>

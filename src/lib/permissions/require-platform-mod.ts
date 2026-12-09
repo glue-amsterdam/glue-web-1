@@ -1,4 +1,5 @@
 import { getIsPlatformMod } from "@/lib/permissions/get-is-mod";
+import { createAdminClient } from "@/utils/supabase/adminClient";
 import { createClient } from "@/utils/supabase/server";
 import { NextResponse } from "next/server";
 
@@ -28,4 +29,18 @@ export const requirePlatformMod = async (): Promise<RequireModResult> => {
   }
 
   return { ok: true, userId: user.id };
+};
+
+export const requirePlatformModerator = async () => {
+  const auth = await requirePlatformMod();
+  if (!auth.ok) {
+    const error = auth.response.status === 401 ? "Unauthorized" : "Forbidden";
+    return { ok: false as const, error };
+  }
+
+  return {
+    ok: true as const,
+    userId: auth.userId,
+    admin: createAdminClient(),
+  };
 };

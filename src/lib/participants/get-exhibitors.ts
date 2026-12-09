@@ -13,6 +13,8 @@ import { createEmptyGroupedExhibitors } from "./flatten-exhibitors";
 import {
   getStickyParticipantIds,
   getTourStatus,
+  fetchPaidParticipantIds,
+  hasClearedParticipantPayment,
   isParticipantEligibleForExhibitorsList,
 } from "./exhibitor-visibility";
 import { getParticipantDisplayName } from "./get-participant-display-name";
@@ -227,12 +229,14 @@ export const getExhibitors = async (
   }
 
   const participants = participantRows;
-  const eligibleParticipants = participants.filter((participant) =>
-    isParticipantEligibleForExhibitorsList(
-      participant,
-      stickyIds,
-      currentTourStatus
-    )
+  const paidIds = await fetchPaidParticipantIds(supabase);
+  const eligibleParticipants = participants.filter(
+    (participant) =>
+      isParticipantEligibleForExhibitorsList(
+        participant,
+        stickyIds,
+        currentTourStatus
+      ) && hasClearedParticipantPayment(participant.user_id, paidIds)
   );
 
   const eligibleParticipantIds = new Set(

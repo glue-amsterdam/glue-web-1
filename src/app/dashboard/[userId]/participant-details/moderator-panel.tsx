@@ -8,19 +8,24 @@ import type {
 import { ModeratorSettings } from "@/app/dashboard/[userId]/participant-details/moderator-settings";
 import { ParticipantSection } from "@/app/dashboard/[userId]/participant-details/participant-section";
 import { ConfirmationDialog } from "@/app/dashboard/[userId]/participant-details/confirmation-dialog";
+import { DeclineDialog } from "@/app/dashboard/[userId]/participant-details/decline-dialog";
 import { ReactivationDialog } from "@/app/dashboard/[userId]/participant-details/reactivation-dialog";
+import { PaymentModerationCard } from "@/app/dashboard/[userId]/participant-details/payment-moderation-card";
 import { useModeratorActions } from "@/app/dashboard/[userId]/participant-details/use-moderator-actions";
+import type { PaymentView } from "@/lib/payments/get-participant-payment-view";
 
 type ModeratorPanelProps = {
   targetUserId: string;
   participantDetails: ParticipantDetails | null;
   hasExistingRecord: boolean;
+  payment: PaymentView | null;
 };
 
 export function ModeratorPanel({
   targetUserId,
   participantDetails,
   hasExistingRecord,
+  payment,
 }: ModeratorPanelProps) {
   const form = useFormContext<
     ParticipantDetailsInput,
@@ -33,14 +38,22 @@ export function ModeratorPanel({
   const {
     isModeratorSubmitting,
     isDialogOpen,
+    isAcceptanceSubmitting,
+    isDeclineDialogOpen,
+    isDeclineSubmitting,
     isReactivationDialogOpen,
-    setIsDialogOpen,
     setIsReactivationDialogOpen,
     handleModeratorSave,
     handleConfirmReactivation,
     handleCancelReactivation,
+    handleStartAcceptance,
+    handleStartDecline,
+    handleConfirmDecline,
     handleConfirmSendEmail,
+    handleAcceptWithoutEmail,
     handleCancelSendEmail,
+    handleAcceptanceDialogOpenChange,
+    handleDeclineDialogOpenChange,
     handleDeclineReactivation,
     handleReconsiderRequest,
     renderReactivationDetails,
@@ -55,6 +68,8 @@ export function ModeratorPanel({
     <>
       <ParticipantSection title="Moderation">
         <div className="space-y-6">
+          <PaymentModerationCard targetUserId={targetUserId} payment={payment} />
+
           {status === "pending" && (
             <div
               className="rounded-md border border-yellow-300 bg-yellow-50 p-4 text-yellow-800"
@@ -85,6 +100,8 @@ export function ModeratorPanel({
             onDeclineReactivation={handleDeclineReactivation}
             onReconsiderRequest={handleReconsiderRequest}
             renderReactivationDetails={renderReactivationDetails}
+            onAccept={handleStartAcceptance}
+            onDecline={handleStartDecline}
             onSave={form.handleSubmit(handleModeratorSave)}
             isSubmitting={isModeratorSubmitting}
           />
@@ -93,9 +110,20 @@ export function ModeratorPanel({
 
       <ConfirmationDialog
         isOpen={isDialogOpen}
-        onClose={() => setIsDialogOpen(false)}
-        onConfirm={handleConfirmSendEmail}
+        isSubmitting={isAcceptanceSubmitting}
+        onOpenChange={handleAcceptanceDialogOpenChange}
+        onConfirmSendEmail={handleConfirmSendEmail}
+        onAcceptWithoutEmail={handleAcceptWithoutEmail}
         onCancel={handleCancelSendEmail}
+        payment={payment}
+        paymentRegime={payment?.regime}
+        invoiceEmail={payment?.billing?.invoice_email}
+      />
+      <DeclineDialog
+        isOpen={isDeclineDialogOpen}
+        isSubmitting={isDeclineSubmitting}
+        onOpenChange={handleDeclineDialogOpenChange}
+        onConfirm={handleConfirmDecline}
       />
       <ReactivationDialog
         isOpen={isReactivationDialogOpen}

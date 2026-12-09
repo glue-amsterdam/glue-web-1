@@ -2,11 +2,14 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { config } from "@/config";
+import { amountLabel } from "@/lib/payments/payment-records";
+import { createSupabasePaymentStore } from "@/lib/payments/supabase-payment-store";
 import { revalidateParticipantVisibilityCaches } from "@/lib/participants/revalidate-participant-visibility-caches";
 import { requirePlatformMod } from "@/lib/permissions/require-platform-mod";
 import {
   getEmailTemplateWithFallback,
   processEmailTemplate,
+  replaceTemplateVariables,
 } from "@/utils/email-templates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -227,15 +230,22 @@ export async function POST(request: Request) {
       const template = await getEmailTemplateWithFallback(
         "participant-reactivated"
       );
-      const htmlContent = processEmailTemplate(template.html_content, {
+      const order = await createSupabasePaymentStore(supabase).getLatestOrder(
+        userId
+      );
+      const variables = {
         email: user.email,
         user_name: participantData.display_name || user.email,
-      });
+        amount: order ? amountLabel(order) : "",
+        invoice_email: order?.invoice_email ?? user.email,
+        dashboard_url: `${config.baseUrl.replace(/\/$/, "")}/dashboard/${userId}/participant-details`,
+      };
+      const htmlContent = processEmailTemplate(template.html_content, variables);
 
       await resend.emails.send({
         from: `GLUE <${config.baseEmail}>`,
         to: user.email,
-        subject: template.subject,
+        subject: replaceTemplateVariables(template.subject, variables),
         html: htmlContent,
       });
     } catch (emailError) {

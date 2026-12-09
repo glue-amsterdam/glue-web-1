@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import LoadingSpinner from "@/app/components/LoadingSpinner";
 import BigButton from "@/components/big-button";
 import { AuthPageHeadline } from "@/components/auth/auth-page-headline";
 import {
@@ -28,6 +29,9 @@ export const AccountHub = () => {
   const [liveDashboardHref, setLiveDashboardHref] = useState<string | null>(
     null,
   );
+  const [isResolvingDashboard, setIsResolvingDashboard] = useState(
+    () => navbarIdentity === null,
+  );
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -35,15 +39,18 @@ export const AccountHub = () => {
   useEffect(() => {
     if (navbarIdentity) {
       setLiveDashboardHref(null);
+      setIsResolvingDashboard(false);
       return;
     }
 
     let cancelled = false;
+    setIsResolvingDashboard(true);
 
     const loadIdentity = async () => {
       const identity = await fetchNavbarIdentity();
       if (!cancelled) {
         setLiveDashboardHref(identity?.dashboardHref ?? null);
+        setIsResolvingDashboard(false);
       }
     };
 
@@ -125,36 +132,47 @@ export const AccountHub = () => {
       <div className="flex flex-col">
         <AuthPageHeadline title="Account" />
         <div className="title-padding flex flex-col lg:pb-[60px]">
-          {actions.map((action, index) => (
-            <div key={action.id} className={index === 0 ? "" : "pt-[100px]"}>
-              <div className="flex flex-col gap-[40px] lg:gap-[60px] main-boder-top max-w-(--field-max-width) mx-auto">
-                <h2 className="small-title-text pt-[15px]">
-                  {action.title.toUpperCase()}
-                </h2>
-                <div className="shrink-0 self-center lg:self-end">
-                  {action.id === "dashboard" && dashboardHref ? (
-                    <BigButton
-                      as="link"
-                      href={dashboardHref}
-                      label={action.buttonLabel}
-                      mode="navbar"
-                    />
-                  ) : (
-                    <BigButton
-                      as="button"
-                      label={action.buttonLabel}
-                      mode="navbar"
-                      onClick={
-                        action.id === "logout"
-                          ? () => void handleLogout()
-                          : handleOpenDeleteDialog
-                      }
-                    />
-                  )}
+          {isResolvingDashboard ? (
+            <div
+              className="flex min-h-[200px] w-full items-center justify-center"
+              aria-busy="true"
+              aria-live="polite"
+            >
+              <LoadingSpinner />
+              <p className="sr-only">Loading account</p>
+            </div>
+          ) : (
+            actions.map((action, index) => (
+              <div key={action.id} className={index === 0 ? "" : "pt-[100px]"}>
+                <div className="flex flex-col gap-[40px] lg:gap-[60px] main-boder-top max-w-(--field-max-width) mx-auto">
+                  <h2 className="small-title-text pt-[15px]">
+                    {action.title.toUpperCase()}
+                  </h2>
+                  <div className="shrink-0 self-center lg:self-end">
+                    {action.id === "dashboard" && dashboardHref ? (
+                      <BigButton
+                        as="link"
+                        href={dashboardHref}
+                        label={action.buttonLabel}
+                        mode="navbar"
+                      />
+                    ) : (
+                      <BigButton
+                        as="button"
+                        label={action.buttonLabel}
+                        mode="navbar"
+                        onClick={
+                          action.id === "logout"
+                            ? () => void handleLogout()
+                            : handleOpenDeleteDialog
+                        }
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
