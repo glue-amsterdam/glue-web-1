@@ -12,6 +12,9 @@ export type UsersReportField =
   | "participantCategory"
   | "participantSlug"
   | "participantReactivationStatus"
+  | "paymentStatus"
+  | "addonsPendingCount"
+  | "addonsPaidCount"
   | "visitorFirstName"
   | "visitorLastName"
   | "visitorBirthDate"
@@ -33,6 +36,9 @@ export const USERS_REPORT_FIELDS: {
   { key: "participantCategory", label: "Category" },
   { key: "participantSlug", label: "Slug" },
   { key: "participantReactivationStatus", label: "Reactivation" },
+  { key: "paymentStatus", label: "Payment status" },
+  { key: "addonsPendingCount", label: "Add-ons pending" },
+  { key: "addonsPaidCount", label: "Add-ons paid" },
   { key: "visitorFirstName", label: "First name" },
   { key: "visitorLastName", label: "Last name" },
   { key: "visitorBirthDate", label: "Birth date" },
@@ -60,6 +66,9 @@ const PARTICIPANT_FIELDS: UsersReportField[] = [
   "participantCategory",
   "participantSlug",
   "participantReactivationStatus",
+  "paymentStatus",
+  "addonsPendingCount",
+  "addonsPaidCount",
 ];
 
 const VISITOR_FIELDS: UsersReportField[] = [
@@ -94,7 +103,15 @@ export const getDefaultReportFieldsForCategory = (
     return ["displayName", "email", "visitorAreaName", "createdAt"];
   }
   if (category === "participant") {
-    return ["displayName", "email", "participantStatus", "createdAt"];
+    return [
+      "displayName",
+      "email",
+      "participantStatus",
+      "paymentStatus",
+      "addonsPendingCount",
+      "addonsPaidCount",
+      "createdAt",
+    ];
   }
   return ["displayName", "email", "entityType", "createdAt"];
 };
@@ -134,6 +151,16 @@ export const getUsersReportFieldValue = (
       return user.participantSlug ?? "";
     case "participantReactivationStatus":
       return user.participantReactivationStatus ?? "";
+    case "paymentStatus":
+      return user.entityType === "participant" ? (user.paymentStatus ?? "") : "";
+    case "addonsPendingCount":
+      return user.entityType === "participant"
+        ? String(user.addonsPendingCount ?? 0)
+        : "";
+    case "addonsPaidCount":
+      return user.entityType === "participant"
+        ? String(user.addonsPaidCount ?? 0)
+        : "";
     case "visitorFirstName":
       return user.visitorFirstName ?? "";
     case "visitorLastName":

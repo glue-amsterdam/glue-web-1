@@ -1,8 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAdminPaymentSignals } from "@/lib/admin/fetch-admin-payment-signals";
 import type {
   ParticipantDetailRow,
   VisitorDataRow,
 } from "@/lib/admin/fetch-admin-user-enrichment";
+import type {
+  AdminAddonSignal,
+  AdminPaymentSignal,
+} from "@/lib/admin/summarize-admin-payment-signals";
 
 const PAGE_SIZE = 1000;
 
@@ -11,6 +16,8 @@ export type AdminUserIndexData = {
   visitors: VisitorDataRow[];
   modUserIds: Set<string>;
   stickyParticipantIds: Set<string>;
+  paymentByUserId: Map<string, AdminPaymentSignal>;
+  addonsByUserId: Map<string, AdminAddonSignal>;
 };
 
 const fetchAllRows = async <T>(
@@ -36,7 +43,8 @@ const fetchAllRows = async <T>(
 export const fetchAdminUserIndex = async (
   admin: SupabaseClient
 ): Promise<AdminUserIndexData> => {
-  const [participants, visitors, permissions, sticky] = await Promise.all([
+  const [participants, visitors, permissions, sticky, paymentSignals] =
+    await Promise.all([
     fetchAllRows<ParticipantDetailRow>(async (from, to) => {
       const result = await admin
         .from("participant_details")
@@ -89,6 +97,7 @@ export const fetchAdminUserIndex = async (
         .range(from, to);
       return { data: result.data, error: result.error };
     }),
+    fetchAdminPaymentSignals(admin),
   ]);
 
   return {
@@ -98,5 +107,7 @@ export const fetchAdminUserIndex = async (
     stickyParticipantIds: new Set(
       sticky.map((row) => row.participant_user_id)
     ),
+    paymentByUserId: paymentSignals.paymentByUserId,
+    addonsByUserId: paymentSignals.addonsByUserId,
   };
 };

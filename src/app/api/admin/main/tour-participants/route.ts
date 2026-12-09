@@ -1,3 +1,4 @@
+import { archiveCurrentTourPayments } from "@/lib/tour/archive-current-tour-payments";
 import { createAdminClient } from "@/utils/supabase/adminClient";
 import { revalidateParticipantVisibilityCaches } from "@/lib/participants/revalidate-participant-visibility-caches";
 import { NextResponse } from "next/server";
@@ -57,7 +58,19 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json(participants);
+    const { data: paidRows, error: paidError } = await supabase
+      .from("participant_paid_users")
+      .select("user_id");
+    const paidIds = new Set(
+      paidError ? [] : (paidRows ?? []).map((row) => row.user_id)
+    );
+
+    return NextResponse.json(
+      (participants ?? []).map((participant) => ({
+        ...participant,
+        tour_paid: paidIds.has(participant.user_id),
+      }))
+    );
   } catch (error) {
     console.error("Error in GET /api/admin/main/tour-participants:", error);
     return NextResponse.json(
@@ -132,6 +145,8 @@ export async function PUT(request: Request) {
       .select("*", { count: "exact", head: true })
       .eq("was_active_last_year", true)
       .eq("is_active", true);
+
+    await archiveCurrentTourPayments(supabase);
 
     await revalidateParticipantVisibilityCaches(supabase);
 

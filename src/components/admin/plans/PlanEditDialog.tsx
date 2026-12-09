@@ -5,6 +5,7 @@ import { useForm, useFieldArray, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   PlanAdminUpdateSchema,
+  type PlanAdminUpdate,
   type PlanType,
 } from "@/schemas/plansSchema";
 import { updatePlan } from "@/app/actions/plans";
@@ -21,17 +22,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { Plus, Minus } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { SaveChangesButton } from "@/app/admin/components/save-changes-button";
+import { MollieAccountField } from "@/components/admin/plans/mollie-account-field";
+import {
+  PlanLimitsFields,
+  type PlanAddonChoice,
+} from "@/components/admin/plans/plan-limits-fields";
+import type { MollieAccountOption } from "@/lib/mollie/accounts";
 
-type PlanAdminFormValues = Omit<PlanType, "plan_type">;
+type PlanAdminFormValues = PlanAdminUpdate;
 
 interface PlanEditDialogProps {
   plan: PlanType;
+  mollieAccounts: MollieAccountOption[];
+  addons: PlanAddonChoice[];
   onSave: (updatedPlan: PlanType) => void;
   onClose: () => void;
 }
 
 export default function PlanEditDialog({
   plan,
+  mollieAccounts,
+  addons,
   onSave,
   onClose,
 }: PlanEditDialogProps) {
@@ -44,6 +55,9 @@ export default function PlanEditDialog({
       ...plan,
       plan_max_images: plan.plan_max_images ?? 3,
       max_events: plan.max_events ?? 6,
+      allows_invoice: plan.allows_invoice ?? true,
+      allowed_addon_ids: plan.allowed_addon_ids ?? [],
+      mollie_account_id: plan.mollie_account_id ?? null,
     },
   });
 
@@ -68,10 +82,13 @@ export default function PlanEditDialog({
         title: `${data.plan_label} plan updated`,
         description: `${data.plan_label} plan has been successfully updated.`,
       });
-    } catch {
+    } catch (error) {
       toast({
         title: "Error",
-        description: `Failed to update ${data.plan_label} plan. Please try again.`,
+        description:
+          error instanceof Error
+            ? error.message
+            : `Failed to update ${data.plan_label} plan. Please try again.`,
         variant: "destructive",
       });
     } finally {
@@ -166,6 +183,10 @@ export default function PlanEditDialog({
               )}
             </div>
             <div>
+              <MollieAccountField options={mollieAccounts} />
+            </div>
+            <PlanLimitsFields addons={addons} />
+            <div>
               <Label>Plan Items</Label>
               {fields.map((field, index) => (
                 <div
@@ -213,6 +234,9 @@ export default function PlanEditDialog({
                 "plan_items",
                 "plan_max_images",
                 "max_events",
+                "mollie_account_id",
+                "allows_invoice",
+                "allowed_addon_ids",
               ]}
               className="w-full"
               disabled={!isDirty}

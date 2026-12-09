@@ -24,12 +24,20 @@ import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import PlanEditDialog from "./PlanEditDialog";
 import PlanAddDialog from "./PlanAddDialog";
+import type { PlanAddonChoice } from "@/components/admin/plans/plan-limits-fields";
+import type { MollieAccountOption } from "@/lib/mollie/accounts";
 
 interface PlansListProps {
   initialPlans: PlanType[];
+  mollieAccounts: MollieAccountOption[];
+  addons: PlanAddonChoice[];
 }
 
-export default function PlansList({ initialPlans }: PlansListProps) {
+export default function PlansList({
+  initialPlans,
+  mollieAccounts,
+  addons,
+}: PlansListProps) {
   const [plans, setPlans] = useState(
     initialPlans.sort((a, b) => a.order_by - b.order_by)
   );
@@ -149,21 +157,13 @@ export default function PlansList({ initialPlans }: PlansListProps) {
   };
 
   const handleAddPlan = async (newPlan: PlanAdminInput) => {
-    try {
-      const createdPlan = await createPlan(newPlan);
-      setPlans([...plans, createdPlan]);
-      setIsAddingPlan(false);
-      toast({
-        title: "Plan created",
-        description: `${createdPlan.plan_label} has been successfully created.`,
-      });
-    } catch {
-      toast({
-        title: "Error",
-        description: "Failed to create the plan. Please try again.",
-        variant: "destructive",
-      });
-    }
+    const createdPlan = await createPlan(newPlan);
+    setPlans([...plans, createdPlan]);
+    setIsAddingPlan(false);
+    toast({
+      title: "Plan created",
+      description: `${createdPlan.plan_label} has been successfully created.`,
+    });
   };
 
   return (
@@ -240,12 +240,16 @@ export default function PlansList({ initialPlans }: PlansListProps) {
       {editingPlan && (
         <PlanEditDialog
           plan={editingPlan}
+          mollieAccounts={mollieAccounts}
+          addons={addons}
           onSave={handleSave}
           onClose={() => setEditingPlan(null)}
         />
       )}
       {isAddingPlan && (
         <PlanAddDialog
+          mollieAccounts={mollieAccounts}
+          addons={addons}
           onSave={handleAddPlan}
           onClose={() => setIsAddingPlan(false)}
         />

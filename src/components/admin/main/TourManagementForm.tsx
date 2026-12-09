@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -36,6 +36,18 @@ interface TourManagementFormProps {
   onTourStatusChanged?: () => void;
 }
 
+const formatParticipantCount = (count: number): string =>
+  `${count} participant${count === 1 ? "" : "s"}`;
+
+const formatStayingActiveSummary = (stayingActive: number): string => {
+  if (stayingActive === 0) {
+    return "No participants stay active for the next tour.";
+  }
+
+  const verb = stayingActive === 1 ? "stays" : "stay";
+  return `${formatParticipantCount(stayingActive)} ${verb} active for the next tour.`;
+};
+
 export default function TourManagementForm({
   onTourStatusChanged,
 }: TourManagementFormProps) {
@@ -45,9 +57,11 @@ export default function TourManagementForm({
   const [isOpening, setIsOpening] = useState(false);
   const [isRepairingProgram, setIsRepairingProgram] = useState(false);
   const [participantCount, setParticipantCount] = useState<number | null>(null);
+  const [stayingActiveCount, setStayingActiveCount] = useState<number | null>(null);
   const [showCarryoverModal, setShowCarryoverModal] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [pendingParticipantSelection, setPendingParticipantSelection] = useState<string[] | null>(null);
+  const pendingParticipantSelectionRef = useRef<string[] | null>(null);
   const { toast } = useToast();
   const router = useRouter();
 
@@ -65,7 +79,8 @@ export default function TourManagementForm({
         updated_by: data.updated_by ?? null,
         programSnapshotEventCount: data.programSnapshotEventCount ?? 0,
       });
-      setParticipantCount(null); // Reset participant count
+      setParticipantCount(null);
+      setStayingActiveCount(null);
     } catch (error) {
       console.error("Error fetching tour status:", error);
       toast({
@@ -124,11 +139,11 @@ export default function TourManagementForm({
       const participantCountResult = data.participantCount || 0;
       const mapLocationsCount = data.mapLocationsCount ?? 0;
       
-      console.log("Tour closed successfully, participantCount:", participantCountResult);
-      console.log("Selected participants to keep active:", pendingParticipantSelection);
-      
+      const selectedParticipantIds = pendingParticipantSelectionRef.current;
+      let stayingActive: number | null = null;
+
       // Step 2: Apply the participant selection (set is_active based on selection)
-      if (pendingParticipantSelection && pendingParticipantSelection.length >= 0) {
+      if (selectedParticipantIds) {
         try {
           const participantResponse = await fetch("/api/admin/main/tour-participants", {
             method: "PUT",
@@ -136,14 +151,13 @@ export default function TourManagementForm({
               "Content-Type": "application/json",
             },
             body: JSON.stringify({
-              participantIds: pendingParticipantSelection,
+              participantIds: selectedParticipantIds,
             }),
           });
 
           if (!participantResponse.ok) {
             const error = await participantResponse.json();
             console.error("Error applying participant selection:", error);
-            // Don't throw - tour is already closed, just log the error
             toast({
               title: "Warning",
               description: "Tour closed but there was an issue applying participant selection. Please check participants manually.",
@@ -151,11 +165,13 @@ export default function TourManagementForm({
             });
           } else {
             const participantData = await participantResponse.json();
-            console.log("Participant selection applied:", participantData);
+            stayingActive =
+              typeof participantData.activeParticipants === "number"
+                ? participantData.activeParticipants
+                : selectedParticipantIds.length;
           }
         } catch (participantError) {
           console.error("Error applying participant selection:", participantError);
-          // Don't throw - tour is already closed
         }
       }
       
@@ -167,15 +183,19 @@ export default function TourManagementForm({
           data.programSnapshotEventCount ?? data.programEventsCount ?? 0,
       });
       setParticipantCount(participantCountResult);
+      setStayingActiveCount(stayingActive);
+
+      const stayingActiveSummary =
+        stayingActive === null ? "" : ` ${formatStayingActiveSummary(stayingActive)}`;
 
       toast({
         title: "Tour Closed Successfully",
-        description: `Tour has been closed. ${participantCountResult} participants marked for the previous tour. Map snapshot saved (${mapLocationsCount} locations).${pendingParticipantSelection && pendingParticipantSelection.length > 0 ? ` ${pendingParticipantSelection.length} participants will remain active for the next tour.` : ""}`,
+        description: `Tour closed. ${formatParticipantCount(participantCountResult)} from this tour saved as the previous tour. Map snapshot saved (${mapLocationsCount} locations).${stayingActiveSummary}`,
       });
 
       router.refresh();
 
-      // Clear pending selection
+      pendingParticipantSelectionRef.current = null;
       setPendingParticipantSelection(null);
 
       // Notify parent component
@@ -227,6 +247,7 @@ export default function TourManagementForm({
         programSnapshotEventCount: 0,
       });
       setParticipantCount(null);
+      setStayingActiveCount(null);
 
       toast({
         title: "New Tour Opened",
@@ -317,6 +338,7 @@ export default function TourManagementForm({
     
     // Store the selected participant IDs for when we close the tour
     if (selectedParticipantIds !== undefined) {
+      pendingParticipantSelectionRef.current = selectedParticipantIds || [];
       setPendingParticipantSelection(selectedParticipantIds || []);
       
       // Show confirmation dialog after participant selection is saved
@@ -325,7 +347,7 @@ export default function TourManagementForm({
         setShowConfirmDialog(true);
       }, 300);
     } else {
-      // User cancelled - clear selection and just refresh status
+      pendingParticipantSelectionRef.current = null;
       setPendingParticipantSelection(null);
       fetchTourStatus();
     }
@@ -424,13 +446,14 @@ export default function TourManagementForm({
           {participantCount !== null && (
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
               <div className="text-sm font-medium text-blue-900">
-                {participantCount} participant
-                {participantCount !== 1 ? "s" : ""} marked for previous tour
+                Tour closed. {formatParticipantCount(participantCount)} from this
+                tour saved as the previous tour.
               </div>
-              <div className="text-xs text-blue-700 mt-1">
-                Use the participant carryover modal to select which participants
-                should remain active for the next tour.
-              </div>
+              {stayingActiveCount !== null && (
+                <div className="text-xs text-blue-700 mt-1">
+                  {formatStayingActiveSummary(stayingActiveCount)}
+                </div>
+              )}
             </div>
           )}
 
@@ -493,16 +516,21 @@ export default function TourManagementForm({
             <AlertDialogTitle className="text-black">Close Current Tour?</AlertDialogTitle>
             <AlertDialogDescription className="space-y-2">
               <p>
-                Are you sure you want to close the current tour? This action will:
+                Are you sure you want to close the current tour?
               </p>
              
               {pendingParticipantSelection && pendingParticipantSelection.length > 0 && (
                 <p className="pt-2 bg-green-50 p-2 rounded">
-                  You have selected <strong>{pendingParticipantSelection.length} participant{pendingParticipantSelection.length !== 1 ? "s" : ""}</strong> to remain active for the next tour.
+                  You have selected <strong>{formatParticipantCount(pendingParticipantSelection.length)}</strong> to stay active for the next tour.
+                </p>
+              )}
+              {pendingParticipantSelection && pendingParticipantSelection.length === 0 && (
+                <p className="pt-2 bg-amber-50 p-2 rounded">
+                  No participants will stay active for the next tour. Everyone in this tour will be inactive after closing.
                 </p>
               )}
               <p className="pt-2">
-               {` This will mark all active participants and events for the previous tour. The tour status will change to older."`}
+                This saves the current tour as the previous tour and switches the status to older.
               </p>
               <p className="font-semibold text-red-600">
                 This action cannot be undone!
@@ -529,11 +557,8 @@ export default function TourManagementForm({
         open={showCarryoverModal}
         mode="current"
         onOpenChange={(open) => {
-          console.log("ParticipantCarryoverModal onOpenChange called with:", open);
           if (!open) {
             setShowCarryoverModal(false);
-            // If modal is closed without completing, clear pending selection
-            setPendingParticipantSelection(null);
           }
         }}
         onComplete={handleCarryoverComplete}

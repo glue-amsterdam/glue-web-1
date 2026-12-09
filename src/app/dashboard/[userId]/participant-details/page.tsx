@@ -2,6 +2,7 @@ import { ParticipantDetailsClient } from "@/app/dashboard/[userId]/participant-d
 import { getDashboardAuth } from "@/lib/dashboard/get-dashboard-auth";
 import { getParticipantProfileData } from "@/lib/dashboard/get-participant-profile-data";
 import { getCachedPressKitLinks } from "@/lib/main/get-press-kit-links";
+import { getParticipantPaymentView } from "@/lib/payments/get-participant-payment-view";
 import { generateDashboardSectionMetadata } from "@/lib/metadata/build-dashboard-metadata";
 import type { Metadata } from "next";
 
@@ -22,11 +23,12 @@ export default async function ParticipantDetailsPage({
   const { userId } = await params;
 
   const { isMod } = await getDashboardAuth(userId);
-  const [profileData, pressKitLinks] = await Promise.all([
+  const [profileData, pressKitLinks, payment] = await Promise.all([
     getParticipantProfileData(userId, {
       includePlans: isMod,
     }),
     getCachedPressKitLinks(),
+    isMod ? getParticipantPaymentView(userId) : Promise.resolve(null),
   ]);
 
   return (
@@ -35,6 +37,7 @@ export default async function ParticipantDetailsPage({
       isMod={isMod}
       profileData={profileData}
       pressKitLinks={pressKitLinks}
+      payment={payment}
     />
   );
 }

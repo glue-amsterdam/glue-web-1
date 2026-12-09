@@ -85,3 +85,22 @@ export const isParticipantEligibleForExhibitorsList = (
 
   return false;
 };
+
+export const fetchPaidParticipantIds = async (
+  supabase: SupabaseClient
+): Promise<Set<string> | null> => {
+  const { data, error } = await supabase
+    .from("participant_paid_users")
+    .select("user_id");
+
+  if (error) return null;
+  return new Set((data ?? []).map((row) => String(row.user_id)));
+};
+
+export const hasClearedParticipantPayment = (
+  userId: string,
+  paidIds: Set<string> | null
+): boolean => {
+  if (!paidIds) return true;
+  return paidIds.has(userId);
+};

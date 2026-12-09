@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { UseFormReturn } from "react-hook-form";
 import { MapPin, FileText } from "lucide-react";
+import type { AcceptanceChoice } from "@/app/dashboard/[userId]/participant-details/confirmation-dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
   type ParticipantDetails,
@@ -46,9 +47,20 @@ export const useModeratorActions = ({
 }: UseModeratorActionsParams) => {
   const [isModeratorSubmitting, setIsModeratorSubmitting] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAcceptanceSubmitting, setIsAcceptanceSubmitting] = useState(false);
+  const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
+  const [isDeclineSubmitting, setIsDeclineSubmitting] = useState(false);
   const [isReactivationDialogOpen, setIsReactivationDialogOpen] =
     useState(false);
   const [mapInfo, setMapInfo] = useState<MapInfoType | null>(null);
+  const persistedStatusRef = useRef(participantDetails?.status ?? "pending");
+  const acceptanceInFlightRef = useRef(false);
+  const acceptanceSettledRef = useRef(false);
+  const declineInFlightRef = useRef(false);
+  const moderatorDirtyFields = form.formState.dirtyFields;
+  const hasCompanionModeratorChanges = MODERATOR_WATCH_FIELDS.some(
+    (field) => field !== "status" && Boolean(moderatorDirtyFields[field])
+  );
   const { toast } = useToast();
   const router = useRouter();
 
@@ -64,6 +76,28 @@ export const useModeratorActions = ({
       user_id: targetUserId,
       ...overrides,
     });
+
+  const saveParticipantDetails = async (values: ParticipantDetails) => {
+    const response = await fetch(
+      `/api/users/participants/${targetUserId}/details`,
+      {
+        method: hasExistingRecord ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(values),
+      }
+    );
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: unknown;
+      };
+      throw new Error(
+        typeof body.error === "string"
+          ? body.error
+          : "Failed to update moderation settings"
+      );
+    }
+  };
 
   const onSubmit = createSubmitHandler<ParticipantDetails>(
     `/api/users/participants/${targetUserId}/details`,
@@ -141,7 +175,7 @@ export const useModeratorActions = ({
 
   const sendReactivationApprovedEmail = async () => {
     try {
-      const response = await fetch("/api/send-reactivation-approved-email", {
+      const response = await fetch(`/api/participants/${targetUserId}/approve`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -150,7 +184,12 @@ export const useModeratorActions = ({
       });
 
       if (!response.ok) {
-        throw new Error("Failed to send reactivation approval email");
+        const body = await response.json().catch(() => ({}));
+        throw new Error(
+          typeof body.error === "string"
+            ? body.error
+            : "Failed to send reactivation approval email"
+        );
       }
 
       toast({
@@ -161,37 +200,68 @@ export const useModeratorActions = ({
       console.error("Error sending email:", error);
       toast({
         title: "Email Error",
-        description: "Failed to send reactivation approval email.",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to send reactivation approval email.",
         variant: "destructive",
       });
     }
   };
 
-  const sendAcceptanceEmail = async () => {
+  const approveParticipantAcceptance = async ({
+    sendEmail,
+    choice,
+  }: {
+    sendEmail: boolean;
+    choice: AcceptanceChoice;
+  }) => {
     try {
-      const response = await fetch("/api/send-participant-accepted-email", {
+      const response = await fetch(`/api/participants/${targetUserId}/approve`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ userId: targetUserId }),
+        body: JSON.stringify({
+          sendEmail,
+          settlement: choice.settlement ?? undefined,
+          discountPercent: choice.discountPercent,
+          discountScope: choice.discountScope,
+          mollieDetail: choice.mollieDetail,
+        }),
       });
 
       if (!response.ok) {
-        throw new Error("Failed to send email notification");
+        const body = await response.json().catch(() => ({}));
+        throw new Error(
+          typeof body.error === "string"
+            ? body.error
+            : sendEmail
+              ? "Failed to send email notification"
+              : "Failed to approve participant"
+        );
       }
 
       toast({
-        title: "Email Sent",
-        description: "Participant acceptance email sent successfully.",
+        title: sendEmail ? "Email Sent" : "Participant Accepted",
+        description: sendEmail
+          ? "Participant acceptance email sent successfully."
+          : "Participant accepted without sending an email.",
       });
+      return true;
     } catch (error) {
-      console.error("Error sending email:", error);
+      console.error("Error approving participant:", error);
       toast({
-        title: "Email Error",
-        description: "Failed to send participant acceptance email.",
+        title: sendEmail ? "Email Error" : "Approval Error",
+        description:
+          error instanceof Error
+            ? error.message
+            : sendEmail
+              ? "Failed to send participant acceptance email."
+              : "Failed to approve participant.",
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -204,8 +274,9 @@ export const useModeratorActions = ({
 
     if (
       values.status === "accepted" &&
-      participantDetails?.status !== "accepted"
+      persistedStatusRef.current !== "accepted"
     ) {
+      acceptanceSettledRef.current = false;
       setIsDialogOpen(true);
     } else {
       await onSubmit({ ...values, user_id: targetUserId });
@@ -261,15 +332,128 @@ export const useModeratorActions = ({
     router.refresh();
   };
 
-  const handleConfirmSendEmail = async () => {
-    await onSubmit(getParsedFormValues());
+  const handleAcceptanceDialogOpenChange = (open: boolean) => {
+    if (open) {
+      setIsDialogOpen(true);
+      return;
+    }
+    if (acceptanceInFlightRef.current) return;
+    if (!acceptanceSettledRef.current) {
+      form.resetField("status");
+    }
+    acceptanceSettledRef.current = false;
     setIsDialogOpen(false);
-    await sendAcceptanceEmail();
   };
 
-  const handleCancelSendEmail = async () => {
-    await onSubmit(getParsedFormValues());
-    setIsDialogOpen(false);
+  const runAcceptance = async (
+    sendEmail: boolean,
+    choice: AcceptanceChoice
+  ) => {
+    if (acceptanceInFlightRef.current) return;
+    acceptanceInFlightRef.current = true;
+    setIsAcceptanceSubmitting(true);
+    try {
+      if (hasCompanionModeratorChanges) {
+        await saveParticipantDetails(
+          getParsedFormValues({ status: persistedStatusRef.current })
+        );
+        resetWatchedFieldsDirtyState(
+          form,
+          MODERATOR_WATCH_FIELDS.filter((field) => field !== "status")
+        );
+      }
+      const approved = await approveParticipantAcceptance({
+        sendEmail,
+        choice,
+      });
+      if (!approved) return;
+      persistedStatusRef.current = "accepted";
+      acceptanceSettledRef.current = true;
+      form.resetField("status", { defaultValue: "accepted" });
+      setIsDialogOpen(false);
+      router.refresh();
+    } catch (error) {
+      console.error("Error saving acceptance:", error);
+      toast({
+        title: "Error",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to update moderation settings. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      acceptanceInFlightRef.current = false;
+      setIsAcceptanceSubmitting(false);
+    }
+  };
+
+  const handleStartAcceptance = () => {
+    if (form.getValues("status") === "accepted") return;
+    acceptanceSettledRef.current = false;
+    setIsDialogOpen(true);
+  };
+
+  const handleConfirmSendEmail = async (choice: AcceptanceChoice) => {
+    await runAcceptance(true, choice);
+  };
+
+  const handleAcceptWithoutEmail = async (choice: AcceptanceChoice) => {
+    await runAcceptance(false, choice);
+  };
+
+  const handleCancelSendEmail = () => {
+    handleAcceptanceDialogOpenChange(false);
+  };
+
+  const handleDeclineDialogOpenChange = (open: boolean) => {
+    if (open) {
+      setIsDeclineDialogOpen(true);
+      return;
+    }
+    if (declineInFlightRef.current) return;
+    setIsDeclineDialogOpen(false);
+  };
+
+  const handleStartDecline = () => {
+    if (form.getValues("status") === "declined") return;
+    setIsDeclineDialogOpen(true);
+  };
+
+  const handleConfirmDecline = async () => {
+    if (declineInFlightRef.current) return;
+    declineInFlightRef.current = true;
+    setIsDeclineSubmitting(true);
+    try {
+      await saveParticipantDetails(
+        getParsedFormValues({ status: "declined" })
+      );
+      persistedStatusRef.current = "declined";
+      form.resetField("status", { defaultValue: "declined" });
+      resetWatchedFieldsDirtyState(
+        form,
+        MODERATOR_WATCH_FIELDS.filter((field) => field !== "status")
+      );
+      toast({
+        title: "Application declined",
+        description: "The participant application has been declined.",
+      });
+      setIsDeclineDialogOpen(false);
+      router.refresh();
+    } catch (error) {
+      console.error("Error declining participant:", error);
+      toast({
+        title: "Error",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to decline the application. Please try again.",
+        variant: "destructive",
+      });
+    } finally {
+      declineInFlightRef.current = false;
+      setIsDeclineSubmitting(false);
+    }
   };
 
   const handleDeclineReactivation = async () => {
@@ -396,14 +580,23 @@ export const useModeratorActions = ({
   return {
     isModeratorSubmitting,
     isDialogOpen,
+    isAcceptanceSubmitting,
+    isDeclineDialogOpen,
+    isDeclineSubmitting,
     isReactivationDialogOpen,
     setIsDialogOpen,
     setIsReactivationDialogOpen,
     handleModeratorSave,
     handleConfirmReactivation,
     handleCancelReactivation,
+    handleStartAcceptance,
+    handleStartDecline,
+    handleConfirmDecline,
     handleConfirmSendEmail,
+    handleAcceptWithoutEmail,
     handleCancelSendEmail,
+    handleAcceptanceDialogOpenChange,
+    handleDeclineDialogOpenChange,
     handleDeclineReactivation,
     handleReconsiderRequest,
     renderReactivationDetails,

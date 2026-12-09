@@ -23,6 +23,7 @@ interface Participant {
   is_active: boolean;
   was_active_last_year: boolean;
   display_name: string | null;
+  tour_paid?: boolean;
 }
 
 interface ParticipantCarryoverModalProps {
@@ -235,6 +236,7 @@ export default function ParticipantCarryoverModal({
                   <div
                     key={participant.user_id}
                     className="flex items-center space-x-3 p-3 rounded-lg border hover:bg-muted transition-colors"
+                    data-testid={`carryover-participant-${participant.user_id}`}
                   >
                     <Checkbox
                       id={participant.user_id}
@@ -253,6 +255,11 @@ export default function ParticipantCarryoverModal({
                         {participant.slug}
                       </div>
                     </Label>
+                    {participant.tour_paid ? (
+                      <span className="text-xs px-2 py-1 bg-blue-100 text-black rounded-full">
+                        Tour paid
+                      </span>
+                    ) : null}
                     {participant.is_active && (
                       <span className="text-xs px-2 py-1 bg-green-100 text-black rounded-full">
                         Currently Active

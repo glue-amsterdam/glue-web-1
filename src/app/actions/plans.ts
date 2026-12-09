@@ -2,7 +2,15 @@
 
 import type { PlanAdminInput, PlanType } from "@/schemas/plansSchema";
 import { revalidateParticipatePlansCache } from "@/lib/participate/revalidate-participate-plans-cache";
+import { normalizePlanLimits } from "@/lib/plans/normalize-plan-limits";
+import { resolvePlanMollieAccountId } from "@/lib/mollie/accounts";
 import { createClient } from "@/utils/supabase/server";
+
+const mapPlanRow = (plan: PlanType): PlanType => ({
+  ...plan,
+  mollie_account_id: plan.mollie_account_id ?? null,
+  ...normalizePlanLimits(plan),
+});
 
 const PARTICIPANT_PLAN_TYPE = "participant" as const;
 
@@ -19,7 +27,7 @@ export async function getPlans(): Promise<PlanType[]> {
     throw new Error("Failed to fetch plans");
   }
 
-  return data as PlanType[];
+  return (data ?? []).map((plan) => mapPlanRow(plan as PlanType));
 }
 
 export async function updatePlanOrder(
@@ -48,6 +56,10 @@ export async function updatePlan(
 ): Promise<PlanType> {
   const supabase = await createClient();
 
+  const mollieAccountId = resolvePlanMollieAccountId(
+    plan.mollie_account_id,
+    "update"
+  );
   const { data, error } = await supabase
     .from("plans")
     .update({
@@ -61,6 +73,9 @@ export async function updatePlan(
       plan_type: PARTICIPANT_PLAN_TYPE,
       plan_max_images: plan.plan_max_images,
       max_events: plan.max_events,
+      allows_invoice: plan.allows_invoice,
+      allowed_addon_ids: plan.allowed_addon_ids,
+      mollie_account_id: mollieAccountId,
     })
     .eq("plan_id", plan.plan_id)
     .select()
@@ -73,7 +88,7 @@ export async function updatePlan(
 
   revalidateParticipatePlansCache();
 
-  return data as PlanType;
+  return mapPlanRow(data as PlanType);
 }
 
 export async function deletePlan(planId: string): Promise<void> {
@@ -103,6 +118,10 @@ export async function deletePlan(planId: string): Promise<void> {
 
 export async function createPlan(newPlan: PlanAdminInput): Promise<PlanType> {
   const supabase = await createClient();
+  const mollieAccountId = resolvePlanMollieAccountId(
+    newPlan.mollie_account_id,
+    "create"
+  );
 
   const { data: maxOrderData, error: maxOrderError } = await supabase
     .from("plans")
@@ -121,6 +140,9 @@ export async function createPlan(newPlan: PlanAdminInput): Promise<PlanType> {
     .from("plans")
     .insert({
       ...newPlan,
+      allows_invoice: newPlan.allows_invoice,
+      allowed_addon_ids: newPlan.allowed_addon_ids,
+      mollie_account_id: mollieAccountId,
       plan_type: PARTICIPANT_PLAN_TYPE,
       order_by: newOrder,
     })
@@ -134,5 +156,5 @@ export async function createPlan(newPlan: PlanAdminInput): Promise<PlanType> {
 
   revalidateParticipatePlansCache();
 
-  return data as PlanType;
+  return mapPlanRow(data as PlanType);
 }

@@ -48,6 +48,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     links: [
       { name: "Tour Management", href: "/admin/tour-management" },
       { name: "Plans", href: "/admin/plans" },
+      { name: "Add-ons", href: "/admin/addons" },
       { name: "Email Templates", href: "/admin/email-templates" },
       { name: "Visitors", href: "/admin/visitors" },
     ],

@@ -3,6 +3,7 @@ import { createAdminClient } from "@/utils/supabase/adminClient";
 import {
   getEmailTemplateWithFallback,
   processEmailTemplate,
+  replaceTemplateVariables,
 } from "@/utils/email-templates";
 import { Resend } from "resend";
 
@@ -40,16 +41,17 @@ export const deliverPasswordResetEmail = async (opts: {
 
   try {
     const template = await getEmailTemplateWithFallback("password-reset");
-    const htmlContent = processEmailTemplate(template.html_content, {
+    const variables = {
       email: userEmail,
       user_name: userName,
       reset_link: opts.resetLink,
-    });
+    };
+    const htmlContent = processEmailTemplate(template.html_content, variables);
 
     await resend.emails.send({
       from: `GLUE <${config.baseEmail}>`,
       to: userEmail,
-      subject: template.subject,
+      subject: replaceTemplateVariables(template.subject, variables),
       html: htmlContent,
     });
 

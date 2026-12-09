@@ -6,6 +6,7 @@ import Link from "next/link";
 import { MenuIcon } from "lucide-react";
 import {
   ADMIN_DASHBOARD_SECTIONS,
+  LIMITED_PARTICIPANT_DASHBOARD_HREFS,
   USER_DASHBOARD_SECTIONS,
   VISITOR_ONLY_DASHBOARD_HREFS,
 } from "@/constants";
@@ -23,6 +24,7 @@ const ACTIVE_ONLY_SECTIONS = [
   "map-info",
   "events",
   "qr-scan",
+  "add-ons",
 ];
 
 type DashboardMenuProps = {
@@ -83,17 +85,28 @@ export default function DashboardMenu({
       )
     );
 
-    const baseSections = USER_DASHBOARD_SECTIONS.filter(
+    const withoutPayment = USER_DASHBOARD_SECTIONS.filter(
+      (section) => section.href !== "payment"
+    );
+    const baseSections = withoutPayment.filter(
       (section) => !ACTIVE_ONLY_SECTIONS.includes(section.href)
     );
 
-    if (isMod) return USER_DASHBOARD_SECTIONS;
+    if (isMod) return withoutPayment;
 
-    if (!isParticipant || isPendingLimitedAccess) return visitorOnlySections;
+    if (!isParticipant) return visitorOnlySections;
+
+    if (isPendingLimitedAccess) {
+      return USER_DASHBOARD_SECTIONS.filter((section) =>
+        LIMITED_PARTICIPANT_DASHBOARD_HREFS.includes(
+          section.href as (typeof LIMITED_PARTICIPANT_DASHBOARD_HREFS)[number]
+        )
+      );
+    }
 
     if (!is_active) return baseSections;
 
-    return USER_DASHBOARD_SECTIONS;
+    return withoutPayment;
   }, [isParticipant, isPendingLimitedAccess, is_active, isMod]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const identityName = userName ?? "User";
@@ -117,7 +130,11 @@ export default function DashboardMenu({
   const SidebarContent = () => (
     <nav className="flex flex-col gap-[15px] pt-[30px] text-(--white-color) base-text-size pb-[60px] lg:pb-[30px]">
       {filteredDashboardSections.map((item, index) => (
-        <Link key={index} href={`/dashboard/${targetUserId}/${item.href}`}>
+        <Link
+          key={index}
+          href={`/dashboard/${targetUserId}/${item.href}`}
+          data-testid={`dashboard-nav-${item.href}`}
+        >
           <button
             className="flex cursor-pointer items-center gap-[15px]"
             onClick={() => setIsSidebarOpen(false)}

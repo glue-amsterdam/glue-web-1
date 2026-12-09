@@ -2,10 +2,12 @@ import { requireAdminToken } from "@/lib/admin/require-admin-token";
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { config } from "@/config";
+import { buildEmailTemplateSampleVariables } from "@/lib/email/email-template-catalog";
 import { z } from "zod";
 import {
   getEmailTemplateWithFallback,
   processEmailTemplate,
+  replaceTemplateVariables,
 } from "@/utils/email-templates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -57,21 +59,21 @@ export async function POST(
       }
     }
 
-    // Process template: replace variables and process image tags
-    const templateVariables: Record<string, string> = {
+    const templateVariables = buildEmailTemplateSampleVariables(slug, {
       email: testEmail,
-      user_name: "Test User",
-    };
-    if (slug === "password-reset") {
-      templateVariables.reset_link = `${config.baseUrl}/reset-password?token=test-token-placeholder`;
-    }
+      baseUrl: config.baseUrl,
+    });
     const htmlContent = processEmailTemplate(finalHtmlContent, templateVariables);
+    const renderedSubject = replaceTemplateVariables(
+      finalSubject,
+      templateVariables
+    );
 
     try {
       await resend.emails.send({
         from: `GLUE <${config.baseEmail}>`,
         to: testEmail,
-        subject: finalSubject,
+        subject: renderedSubject,
         html: htmlContent,
       });
 

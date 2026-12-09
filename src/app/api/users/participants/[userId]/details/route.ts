@@ -12,6 +12,8 @@ import {
 import { getIsPlatformMod } from "@/lib/permissions/get-is-mod";
 import type { ParticipantDetails } from "@/schemas/participantDetailsSchemas";
 import { participantDetailsSchema } from "@/schemas/participantDetailsSchemas";
+import { OPEN_PAYMENT_STATUSES } from "@/lib/payments/payment-status-transitions";
+import { createAdminClient } from "@/utils/supabase/adminClient";
 import { createClient } from "@/utils/supabase/server";
 import {
   checkDisplayNumberAvailable,
@@ -226,6 +228,16 @@ async function handleRequest(
       }
 
       const updatedDetails = data as ParticipantDetails;
+
+      if (updatedDetails.status === "declined") {
+        const admin = await createAdminClient();
+        await admin
+          .from("participant_orders")
+          .update({ payment_status: "canceled" })
+          .eq("user_id", userId)
+          .is("archived_at", null)
+          .in("payment_status", OPEN_PAYMENT_STATUSES);
+      }
 
       if (hasParticipantVisibilityChanged(existing, updatedDetails)) {
         await revalidateParticipantVisibilityCaches(supabase);

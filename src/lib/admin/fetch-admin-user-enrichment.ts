@@ -1,4 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchAdminPaymentSignals } from "@/lib/admin/fetch-admin-payment-signals";
+import type {
+  AdminAddonSignal,
+  AdminPaymentSignal,
+} from "@/lib/admin/summarize-admin-payment-signals";
 
 export type ParticipantDetailRow = {
   user_id: string;
@@ -30,6 +35,8 @@ export type AdminUserEnrichment = {
   areaNameById: Map<string, string>;
   modByUserId: Map<string, boolean>;
   stickyParticipantIds: Set<string>;
+  paymentByUserId: Map<string, AdminPaymentSignal>;
+  addonsByUserId: Map<string, AdminAddonSignal>;
 };
 
 const chunk = <T>(items: T[], size: number): T[][] => {
@@ -59,8 +66,12 @@ export const fetchAdminUserEnrichment = async (
       areaNameById,
       modByUserId,
       stickyParticipantIds,
+      paymentByUserId: new Map(),
+      addonsByUserId: new Map(),
     };
   }
+
+  const paymentSignalsPromise = fetchAdminPaymentSignals(admin, authUserIds);
 
   const idChunks = chunk(authUserIds, IN_CHUNK_SIZE);
 
@@ -159,11 +170,15 @@ export const fetchAdminUserEnrichment = async (
     }
   }
 
+  const paymentSignals = await paymentSignalsPromise;
+
   return {
     participantByUserId,
     visitorByUserId,
     areaNameById,
     modByUserId,
     stickyParticipantIds,
+    paymentByUserId: paymentSignals.paymentByUserId,
+    addonsByUserId: paymentSignals.addonsByUserId,
   };
 };
