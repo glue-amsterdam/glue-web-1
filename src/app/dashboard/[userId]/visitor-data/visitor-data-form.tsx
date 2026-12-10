@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useForm, type Resolver } from "react-hook-form";
@@ -24,6 +25,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { SaveChangesButton } from "@/app/admin/components/save-changes-button";
 import { CheckInQrButton } from "@/app/dashboard/[userId]/visitor-data/check-in-qr-button";
+import { PLANS_SELECTION_HREF } from "@/lib/navigation/hash-route";
 import {
   isVisitorAgeRange,
   VISITOR_AGE_RANGES,
@@ -52,6 +54,7 @@ type VisitorDataFormProps = {
   isProfileComplete: boolean;
   targetUserId?: string;
   isMod?: boolean;
+  showParticipateCta?: boolean;
   subjectDisplayName?: string | null;
   onSaved?: () => void;
 };
@@ -62,6 +65,7 @@ export const VisitorDataForm = ({
   isProfileComplete,
   targetUserId,
   isMod = false,
+  showParticipateCta = false,
   subjectDisplayName,
   onSaved,
 }: VisitorDataFormProps) => {
@@ -118,6 +122,19 @@ export const VisitorDataForm = ({
       <h1 className="title-text">
         {subjectDisplayName ?? " "}
       </h1>
+
+      {showParticipateCta ? (
+        <p className="body-text mb-6 max-w-prose">
+          <Link
+            href={PLANS_SELECTION_HREF}
+            className="underline hover:no-underline"
+            data-testid="visitor-apply-to-participate"
+          >
+            Apply to participate
+          </Link>{" "}
+          with this account.
+        </p>
+      ) : null}
 
       <CheckInQrButton
         targetUserId={targetUserId}

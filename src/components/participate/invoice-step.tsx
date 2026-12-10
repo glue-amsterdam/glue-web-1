@@ -32,6 +32,8 @@ type InvoiceStepProps = {
   termsAccepted?: boolean;
   onTermsAcceptedChange?: (accepted: boolean) => void;
   allowsInvoice?: boolean;
+  initialRequiresPoOrVendor?: boolean;
+  initialBillingDetails?: BillingDetails | null;
 };
 
 export const InvoiceStep = ({
@@ -43,19 +45,37 @@ export const InvoiceStep = ({
   termsAccepted = false,
   onTermsAcceptedChange,
   allowsInvoice = true,
+  initialRequiresPoOrVendor = false,
+  initialBillingDetails = null,
 }: InvoiceStepProps) => {
   const showTerms = Boolean(termsContent);
   const [localTermsAccepted, setLocalTermsAccepted] = useState(termsAccepted);
   const [termsError, setTermsError] = useState<string | null>(null);
-  const [requiresPoOrVendor, setRequiresPoOrVendor] = useState(false);
+  const [requiresPoOrVendor, setRequiresPoOrVendor] = useState(
+    initialRequiresPoOrVendor,
+  );
   const [billingError, setBillingError] = useState<string | null>(null);
-  const [vatNumber, setVatNumber] = useState("");
-  const [kvkNumber, setKvkNumber] = useState("");
-  const [accountsPayableName, setAccountsPayableName] = useState("");
-  const [invoiceEmail, setInvoiceEmail] = useState("");
-  const [poNumber, setPoNumber] = useState("");
-  const [vendorNumber, setVendorNumber] = useState("");
-  const [internalReference, setInternalReference] = useState("");
+  const [vatNumber, setVatNumber] = useState(
+    initialBillingDetails?.vat_number ?? "",
+  );
+  const [kvkNumber, setKvkNumber] = useState(
+    initialBillingDetails?.kvk_number ?? "",
+  );
+  const [accountsPayableName, setAccountsPayableName] = useState(
+    initialBillingDetails?.accounts_payable_name ?? "",
+  );
+  const [invoiceEmail, setInvoiceEmail] = useState(
+    initialBillingDetails?.invoice_email ?? "",
+  );
+  const [poNumber, setPoNumber] = useState(
+    initialBillingDetails?.po_number ?? "",
+  );
+  const [vendorNumber, setVendorNumber] = useState(
+    initialBillingDetails?.vendor_number ?? "",
+  );
+  const [internalReference, setInternalReference] = useState(
+    initialBillingDetails?.internal_reference ?? "",
+  );
 
   const {
     control,

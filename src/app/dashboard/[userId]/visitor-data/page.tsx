@@ -18,13 +18,16 @@ export default async function VisitorDataPage({
   params: Promise<{ userId: string }>;
 }) {
   const { userId } = await params;
-  const { isMod, loggedInUserId } = await getDashboardAuth(userId);
+  const { isMod, isVisitorOnly, loggedInUserId } = await getDashboardAuth(userId);
+  const showParticipateCta =
+    !isMod && isVisitorOnly && loggedInUserId === userId;
 
   return (
     <VisitorDataClient
       targetUserId={userId}
       loggedInUserId={loggedInUserId}
       isMod={isMod}
+      showParticipateCta={showParticipateCta}
     />
   );
 }

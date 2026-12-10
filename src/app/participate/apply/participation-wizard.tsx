@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PlanType } from "@/schemas/plansSchema";
 import {
@@ -24,6 +24,28 @@ import { useToast } from "@/hooks/use-toast";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
 import { getCookieConsent } from "@/app/actions/cookieConsent";
 import { useAuth } from "@/context/AuthContext";
+import { buildLoginHref } from "@/lib/auth/post-auth-redirect";
+import { PLANS_SELECTION_HREF } from "@/lib/navigation/hash-route";
+import {
+  clearParticipationApplyDraft,
+  readParticipationApplyDraft,
+  saveParticipationApplyDraft,
+} from "@/lib/participate/participation-apply-draft";
+
+const emailAlreadyRegistered = async (email: string): Promise<boolean> => {
+  try {
+    const response = await fetch("/api/auth/check-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) return false;
+    const result = (await response.json()) as { exists?: boolean };
+    return result.exists === true;
+  } catch {
+    return false;
+  }
+};
 
 type ParticipationWizardProps = {
   plan: PlanType;
@@ -73,6 +95,25 @@ export const ParticipationWizard = ({
   const [accountData, setAccountData] =
     useState<VisitorParticipantAccountValues | null>(null);
   const [addonSelections, setAddonSelections] = useState<AddonSelection[]>([]);
+  const [checkingAccount, setCheckingAccount] = useState(false);
+  const didRestoreDraft = useRef(false);
+
+  const applyReturnTo = `/participate/apply?planId=${plan.plan_id}`;
+
+  useEffect(() => {
+    if (!isAuthenticated || intent !== "new" || didRestoreDraft.current) return;
+
+    const draft = readParticipationApplyDraft(plan.plan_id);
+    if (!draft) return;
+
+    didRestoreDraft.current = true;
+    setAddonSelections(draft.addonSelections);
+    setExtraData(draft.extraData);
+    setMapInfo(draft.mapInfo);
+    setInvoiceData(draft.invoiceData);
+    setTermsAccepted(draft.termsAccepted);
+    setStep(4);
+  }, [intent, isAuthenticated, plan.plan_id]);
 
   const isReactivation = intent === "reactivation";
   const showAccountStep = !isAuthenticated && intent === "new";
@@ -202,6 +243,7 @@ export const ParticipationWizard = ({
         return;
       }
 
+      clearParticipationApplyDraft();
       toast({
         title: "Application submitted",
         description: "A moderator will review your application.",
@@ -274,10 +316,44 @@ export const ParticipationWizard = ({
     void submitApplication(undefined, true, data);
   };
 
-  const handleAccountSubmit = (data: VisitorParticipantAccountValues) => {
+  const persistCurrentDraft = (acceptedTerms = termsAccepted) => {
+    if (!invoiceData || !extraData || !mapInfo) return;
+
+    saveParticipationApplyDraft({
+      planId: plan.plan_id,
+      addonSelections,
+      extraData,
+      mapInfo,
+      invoiceData,
+      termsAccepted: acceptedTerms,
+    });
+  };
+
+  const buildAccountLoginHref = (email?: string | null) =>
+    buildLoginHref({
+      email,
+      returnTo: applyReturnTo,
+      cancelTo: PLANS_SELECTION_HREF,
+    });
+
+  const handleAccountSubmit = async (data: VisitorParticipantAccountValues) => {
     setTermsAccepted(true);
     setAccountData(data);
+    setCheckingAccount(true);
+
+    const taken = await emailAlreadyRegistered(data.email);
+    if (taken) {
+      persistCurrentDraft(true);
+      router.push(buildAccountLoginHref(data.email));
+      return;
+    }
+
+    setCheckingAccount(false);
     void submitApplication(data, true);
+  };
+
+  const handleLoginClick = () => {
+    persistCurrentDraft();
   };
 
   const invoiceSubmitLabel = (() => {
@@ -348,6 +424,8 @@ export const ParticipationWizard = ({
             termsAccepted={termsAccepted}
             onTermsAcceptedChange={setTermsAccepted}
             allowsInvoice={plan.allows_invoice}
+            initialRequiresPoOrVendor={invoiceData?.requires_po_or_vendor ?? false}
+            initialBillingDetails={invoiceData?.billing_details ?? null}
           />
         </>
       )}
@@ -361,11 +439,19 @@ export const ParticipationWizard = ({
               ...(accountData ?? {}),
               email: accountData?.email ?? prefilledEmail ?? "",
             }}
-            onSubmit={handleAccountSubmit}
+            onSubmit={(data) => void handleAccountSubmit(data)}
             onBack={handleBack}
             backLabel="Back"
-            isSubmitting={loading}
-            loadingMessage="Submitting your application…"
+            isSubmitting={loading || checkingAccount}
+            loadingMessage={
+              checkingAccount
+                ? "Checking your account…"
+                : "Submitting your application…"
+            }
+            loginHref={buildAccountLoginHref(
+              accountData?.email ?? prefilledEmail,
+            )}
+            onLoginClick={handleLoginClick}
             termsContent={termsContent}
             termsAccepted={termsAccepted}
             onTermsAcceptedChange={setTermsAccepted}

@@ -5,6 +5,7 @@ const ALLOWED_RETURN_PATH_PREFIXES = [
   "/map",
   "/exhibitors",
   "/dashboard",
+  "/participate",
 ] as const;
 
 const RETURN_TO_PARAM = "returnTo";
@@ -252,6 +253,10 @@ export const buildAnonymousFallback = (returnTo: string | null): string => {
 
   if (pathname.startsWith("/exhibitors")) {
     return "/exhibitors";
+  }
+
+  if (pathname === "/participate" || pathname.startsWith("/participate/")) {
+    return "/participate";
   }
 
   return "/";

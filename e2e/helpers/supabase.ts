@@ -116,6 +116,42 @@ export const findUserIdByEmail = async (
   return match?.id ?? null;
 };
 
+export const countVisitorRowsByEmail = async (email: string): Promise<number> => {
+  const admin = createE2eAdmin();
+  const { count, error } = await admin
+    .from("visitor_data")
+    .select("id", { count: "exact", head: true })
+    .eq("email", email.toLowerCase());
+  if (error) {
+    throw new Error(`Could not count visitor rows: ${error.message}`);
+  }
+  return count ?? 0;
+};
+
+export const countAuthUsersByEmail = async (email: string): Promise<number> => {
+  const env = getE2eEnv();
+  const url = new URL(`${env.supabaseUrl}/auth/v1/admin/users`);
+  url.searchParams.set("page", "1");
+  url.searchParams.set("per_page", "50");
+  url.searchParams.set("filter", email.toLowerCase());
+
+  const response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${env.supabaseServiceRoleKey}`,
+      apikey: env.supabaseServiceRoleKey,
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Could not list auth users: ${response.status}`);
+  }
+
+  const payload = (await response.json()) as { users?: { email?: string }[] };
+  const normalized = email.toLowerCase();
+  return (payload.users ?? []).filter(
+    (user) => user.email?.toLowerCase() === normalized,
+  ).length;
+};
+
 export const confirmUserEmail = async (userId: string) => {
   const admin = createE2eAdmin();
   await admin.auth.admin.updateUserById(userId, { email_confirm: true });

@@ -211,3 +211,126 @@ export const applyForReactivation = async (
     throw new Error("Reactivation did not create a reactivation order");
   }
 };
+
+const assertApplicationsOpen = async (page: Page) => {
+  if (
+    await page
+      .getByText(/applications are currently closed/i)
+      .isVisible()
+      .catch(() => false)
+  ) {
+    throw new Error(
+      "Applications are closed on this environment; payment e2e cannot apply"
+    );
+  }
+};
+
+const selectFirstPlan = async (page: Page) => {
+  const selectPlan = page.getByRole("button", { name: /select plan/i }).first();
+  await expect(selectPlan).toBeVisible({ timeout: 20_000 });
+  await selectPlan.click();
+  await page.waitForURL(/\/participate\/apply/);
+};
+
+export const registerAsVisitor = async (page: Page): Promise<E2eAccount> => {
+  const account = createE2eAccount();
+
+  await startAsGuest(page);
+  await page.goto("/sign-up");
+  await acceptCookies(page.context(), page);
+
+  await fillIfVisible(page, "#firstName", account.firstName);
+  await fillIfVisible(page, "#lastName", account.lastName);
+  await fillIfVisible(page, "#email", account.email);
+  await fillIfVisible(page, "#password", account.password);
+
+  await page.locator("#birthDate").click();
+  await page.getByRole("option", { name: "25–34" }).click();
+
+  await page.locator("#areaId").click();
+  const areaOption = page.getByRole("option").first();
+  await expect(areaOption).toBeVisible({ timeout: 10_000 });
+  await areaOption.click();
+
+  await page.getByRole("button", { name: /create account/i }).click();
+  await page.waitForURL((url) => !url.pathname.endsWith("/sign-up"), {
+    timeout: 60_000,
+  });
+
+  const userId = await waitForUserId(account.email);
+  await confirmUserEmail(userId);
+
+  return { ...account, userId };
+};
+
+export const applyAsLoggedInVisitor = async (
+  page: Page,
+  account: E2eAccount,
+  options: ApplyOptions = {},
+) => {
+  const invoiceFirst = options.invoiceFirst ?? false;
+  const selectFirstAddon = options.selectFirstAddon ?? true;
+
+  await page.goto("/participate");
+  await acceptCookies(page.context(), page);
+  await assertApplicationsOpen(page);
+  await selectFirstPlan(page);
+
+  await completeAddonsIfPresent(page, selectFirstAddon);
+  await completeExtraData(page, account.email);
+  await completeMap(page);
+  await completeInvoice(page, {
+    invoiceFirst,
+    acceptTerms: true,
+    email: account.email,
+  });
+
+  await expect(page.getByRole("heading", { name: /^account$/i })).toHaveCount(0);
+  await page.waitForURL((url) => url.pathname === "/", { timeout: 60_000 });
+};
+
+export const resumeVisitorApplicationAfterLogin = async (
+  page: Page,
+  account: E2eAccount,
+  options: ApplyOptions = {},
+) => {
+  const invoiceFirst = options.invoiceFirst ?? false;
+  const selectFirstAddon = options.selectFirstAddon ?? false;
+
+  await startAsGuest(page);
+  await page.goto("/participate");
+  await acceptCookies(page.context(), page);
+  await assertApplicationsOpen(page);
+  await selectFirstPlan(page);
+
+  await completeAddonsIfPresent(page, selectFirstAddon);
+  await completeExtraData(page, account.email);
+  await completeMap(page);
+  await completeInvoice(page, {
+    invoiceFirst,
+    acceptTerms: false,
+    email: account.email,
+  });
+  await completeAccount(page, account);
+
+  await page.waitForURL(/\/login/, { timeout: 30_000 });
+
+  const form = page.locator("#login-form");
+  await form.waitFor({ state: "visible", timeout: 30_000 });
+  await form.locator("#email").fill(account.email);
+  await form.locator("#password").fill(account.password);
+  await Promise.all([
+    page.waitForURL(/\/participate\/apply/, { timeout: 30_000 }),
+    form.getByRole("button", { name: /log in/i }).click(),
+  ]);
+
+  await expect(page.locator("#invoice_company_name")).toHaveValue("E2E Company", {
+    timeout: 20_000,
+  });
+  const terms = page.locator("#invoice-termsAccepted");
+  if ((await terms.count()) > 0 && !(await terms.isChecked())) {
+    await terms.check();
+  }
+  await page.getByRole("button", { name: /^submit$/i }).click();
+  await page.waitForURL((url) => url.pathname === "/", { timeout: 60_000 });
+};
