@@ -77,6 +77,7 @@ type VisitorAccountStepBaseProps = {
   isSubmitting?: boolean;
   loadingMessage?: string;
   loginHref?: string;
+  onLoginClick?: () => void;
   termsContent?: string;
   termsAccepted?: boolean;
   onTermsAcceptedChange?: (accepted: boolean) => void;
@@ -111,6 +112,7 @@ export const VisitorAccountStep = ({
   isSubmitting = false,
   loadingMessage = "Submitting…",
   loginHref,
+  onLoginClick,
   termsContent,
   termsAccepted = false,
   onTermsAcceptedChange,
@@ -316,20 +318,28 @@ export const VisitorAccountStep = ({
             : "flex justify-end pt-[30px] gap-4"
         }
       >
-        {loginHref ? (
-          <p className="body-text max-w-[160px] lg:max-w-none">
-            <Link href={loginHref} className="">
-              Already have an account? Log in here.
-            </Link>
-          </p>
-        ) : showBackButton && onBack ? (
-          <button
-            type="button"
-            onClick={onBack}
-            className="body-text text-left cursor-pointer"
-          >
-            {backLabel}
-          </button>
+        {loginHref || (showBackButton && onBack) ? (
+          <div className="flex flex-col items-start gap-3">
+            {showBackButton && onBack ? (
+              <button
+                type="button"
+                onClick={onBack}
+                className="body-text text-left cursor-pointer"
+              >
+                {backLabel}
+              </button>
+            ) : null}
+            {loginHref ? (
+              <p className="body-text max-w-[160px] lg:max-w-none">
+                <Link
+                  href={loginHref}
+                  onClick={() => onLoginClick?.()}
+                >
+                  Already have an account? Log in here.
+                </Link>
+              </p>
+            ) : null}
+          </div>
         ) : null}
         <BigButton
           as="submit"

@@ -5,7 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { Client } from "mollie-api-typescript";
-import { getE2eEnv } from "./env";
+import { resolveE2eMollieApiKey } from "./env";
 import { getLatestOrder } from "./supabase";
 
 const paymentLinkIdFromHref = (href: string | null) => {
@@ -13,11 +13,14 @@ const paymentLinkIdFromHref = (href: string | null) => {
   return match?.[0] ?? null;
 };
 
-const getMollie = () =>
-  new Client({ security: { apiKey: getE2eEnv().mollieApiKey } });
+const getMollie = (accountId: string | null | undefined) =>
+  new Client({ security: { apiKey: resolveE2eMollieApiKey(accountId) } });
 
-const waitForPaidPaymentId = async (paymentLinkId: string) => {
-  const mollie = getMollie();
+const waitForPaidPaymentId = async (
+  paymentLinkId: string,
+  accountId: string | null,
+) => {
+  const mollie = getMollie(accountId);
   const deadline = Date.now() + 60_000;
 
   while (Date.now() < deadline) {
@@ -113,8 +116,8 @@ export const payCurrentOrder = async (
     (await getLatestOrder(userId))?.payment_status === "paid";
 
   if (!(await isPaid())) {
-    const paymentId = await waitForPaidPaymentId(paymentLinkId);
-    const accountId = (await getLatestOrder(userId))?.mollie_account_id;
+    const accountId = (await getLatestOrder(userId))?.mollie_account_id ?? null;
+    const paymentId = await waitForPaidPaymentId(paymentLinkId, accountId);
     const webhookPath = accountId
       ? `/api/webhooks/mollie/${accountId}`
       : "/api/webhooks/mollie";

@@ -34,10 +34,17 @@ export const approveParticipantViaUi = async (
   ).toBeVisible();
 
   await page.getByRole("button", { name: /^accept$/i }).first().click();
-  const update = page.getByRole("button", { name: /^update$/i }).first();
-  await expect(update).toBeEnabled();
-  await update.click();
-  await expect(page.getByRole("alertdialog").first()).toBeVisible();
+  const dialog = page.getByRole("alertdialog").first();
+  // Accept opens the confirmation dialog. Older builds saved the form with
+  // Update before that dialog appeared.
+  try {
+    await expect(dialog).toBeVisible({ timeout: 5_000 });
+  } catch {
+    const update = page.getByRole("button", { name: /^update$/i }).first();
+    await expect(update).toBeEnabled();
+    await update.click();
+    await expect(dialog).toBeVisible();
+  }
   if (options.settlement === "mollie") {
     await page.getByTestId("settlement-mollie").check();
   }

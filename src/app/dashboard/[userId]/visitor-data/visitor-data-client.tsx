@@ -31,12 +31,14 @@ type VisitorDataClientProps = {
   targetUserId: string;
   loggedInUserId: string;
   isMod: boolean;
+  showParticipateCta?: boolean;
 };
 
 export const VisitorDataClient = ({
   targetUserId,
   loggedInUserId,
   isMod,
+  showParticipateCta = false,
 }: VisitorDataClientProps) => {
   const apiTargetUserId =
     targetUserId !== loggedInUserId ? targetUserId : undefined;
@@ -81,6 +83,7 @@ export const VisitorDataClient = ({
       workAreas={parsedAreas.data.areas}
       targetUserId={apiTargetUserId}
       isMod={isMod}
+      showParticipateCta={showParticipateCta}
       subjectDisplayName={subjectDisplayName}
       onSaved={() => void mutate()}
     />

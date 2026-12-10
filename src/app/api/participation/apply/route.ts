@@ -21,6 +21,8 @@ import { normalizePlanLimits } from "@/lib/plans/normalize-plan-limits";
 import { persistApplicationOrder } from "@/lib/payments/persist-application-order";
 import { resolvePaymentRegime } from "@/lib/payments/resolve-payment-regime";
 import { revalidateParticipantVisibilityCaches } from "@/lib/participants/revalidate-participant-visibility-caches";
+import { checkAuthUserExistsByEmail } from "@/lib/auth/check-email-exists";
+import { EXISTING_ACCOUNT_APPLY_ERROR } from "@/lib/participate/existing-account-apply-error";
 import { subscribeToNewsletterBestEffort } from "@/lib/newsletter/subscribe-to-mailchimp";
 
 const PARTICIPANT_PLAN_TYPE = "participant" as const;
@@ -270,6 +272,13 @@ export async function POST(request: Request) {
     const accountData = participantApplicationWithAccountSchema.parse(json);
     const admin = await createAdminClient();
     const normalizedEmail = accountData.email.toLowerCase();
+    if (await checkAuthUserExistsByEmail(normalizedEmail)) {
+      return NextResponse.json(
+        { error: EXISTING_ACCOUNT_APPLY_ERROR },
+        { status: 409 },
+      );
+    }
+
     const { data: authData, error: authError } = await supabase.auth.signUp({
       email: normalizedEmail,
       password: accountData.password,
