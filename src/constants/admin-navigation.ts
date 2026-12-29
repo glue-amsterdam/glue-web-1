@@ -110,13 +110,11 @@ export const isAdminNavLinkActive = (
     return true;
   }
 
-  if (linkPath !== pathname) return false;
+  if (link.children?.length) {
+    return linkPath === pathname;
+  }
 
-  if (link.children?.length) return false;
-
-  if (pathname.startsWith(`${linkPath}/`)) return false;
-
-  return true;
+  return pathname === linkPath || pathname.startsWith(`${linkPath}/`);
 };
 
 export const getAdminPageTitle = (
@@ -139,6 +137,9 @@ export const getAdminPageTitle = (
   }
   if (/^\/admin\/posts\/[^/]+$/.test(pathname) && pathname !== "/admin/posts/new") {
     return "Edit Post";
+  }
+  if (/^\/admin\/email-templates\/[^/]+$/.test(pathname)) {
+    return "Edit email template";
   }
 
   for (const group of ADMIN_NAV_GROUPS) {
@@ -174,7 +175,7 @@ export const getDefaultOpenGroups = (
   for (const group of ADMIN_NAV_GROUPS) {
     for (const link of group.links) {
       const linkPath = normalizePath(link.href);
-      if (linkPath === pathname) {
+      if (linkPath === pathname || pathname.startsWith(`${linkPath}/`)) {
         openGroups.add(group.id);
       }
       if (link.children?.some((child) => isAdminNavLinkActive(child, pathname, searchParams))) {

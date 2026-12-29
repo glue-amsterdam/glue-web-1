@@ -65,6 +65,14 @@ export const fetchEmailTemplates = async (
   return existingTemplates;
 };
 
+export const fetchEmailTemplateBySlug = async (
+  slug: string,
+  supabase?: SupabaseClient
+): Promise<EmailTemplateRow | null> => {
+  const templates = await fetchEmailTemplates(supabase);
+  return templates.find((template) => template.slug === slug) ?? null;
+};
+
 export const createEmailTemplate = async (
   input: z.infer<typeof emailTemplateSchema>,
   supabase?: SupabaseClient

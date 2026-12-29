@@ -29,7 +29,6 @@ import { ParticipantActiveStatus } from "@/app/dashboard/[userId]/participant-de
 import { ParticipantSection } from "@/app/dashboard/[userId]/participant-details/participant-section";
 import { ProfileImageForm } from "@/app/dashboard/[userId]/profile-image/profile-image-form";
 import { VisitingHoursForm } from "@/app/dashboard/[userId]/visiting-hours/visiting-hours-form";
-import { InvoiceDataForm } from "@/app/dashboard/[userId]/invoice-data/invoice-data-form";
 import { PressKitDownloadSection } from "@/app/dashboard/[userId]/participant-details/press-kit-download-section";
 import type { ProfileImageRow } from "@/lib/dashboard/get-participant-profile-data";
 import type { VisitingHoursDays } from "@/schemas/visitingHoursSchema";
@@ -234,6 +233,7 @@ export function ParticipantDetailsForm({
                 participantDetails={participantDetails}
                 hasExistingRecord={hasExistingRecord}
                 payment={payment}
+                invoiceData={invoiceData}
               />
 
               <ParticipantSection title="Plan settings">

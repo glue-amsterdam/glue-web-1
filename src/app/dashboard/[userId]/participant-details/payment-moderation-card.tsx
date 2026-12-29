@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import LoadingSpinner from "@/app/components/LoadingSpinner";
+import { SettleExternalDialog } from "@/app/dashboard/[userId]/participant-details/settle-external-dialog";
 import type { PaymentView } from "@/lib/payments/get-participant-payment-view";
+import type { InvoiceData } from "@/schemas/invoiceSchemas";
 import { useToast } from "@/hooks/use-toast";
 
 type PaymentModerationCardProps = {
   targetUserId: string;
   payment: PaymentView | null;
+  invoiceData: InvoiceData | null;
 };
 
 const REGIME_LABELS: Record<string, string> = {
@@ -49,11 +52,28 @@ const DetailRow = ({
   );
 };
 
+const hasText = (value: string | null | undefined) => Boolean(value?.trim());
+
+const hasCompanyInvoiceDetails = (invoiceData: InvoiceData | null) =>
+  Boolean(
+    invoiceData &&
+      [
+        invoiceData.invoice_company_name,
+        invoiceData.invoice_address,
+        invoiceData.invoice_zip_code,
+        invoiceData.invoice_city,
+        invoiceData.invoice_country,
+        invoiceData.invoice_extra,
+      ].some(hasText)
+  );
+
 export const PaymentModerationCard = ({
   targetUserId,
   payment,
+  invoiceData,
 }: PaymentModerationCardProps) => {
   const [pending, setPending] = useState(false);
+  const [settleDialogOpen, setSettleDialogOpen] = useState(false);
   const [detail, setDetail] = useState(payment?.mollieDetail ?? "");
   const { toast } = useToast();
   const router = useRouter();
@@ -75,6 +95,12 @@ export const PaymentModerationCard = ({
     !isExternal &&
     payment.status === "awaiting_payment" &&
     !payment.molliePaymentId;
+  const showInvoiceNumber =
+    isInvoiceFirst &&
+    !isExternal &&
+    payment.status !== "awaiting_approval";
+  const showCompanyInvoiceDetails = hasCompanyInvoiceDetails(invoiceData);
+  const showBillingDetails = showCompanyInvoiceDetails || Boolean(payment.billing);
 
   const handleSaveInvoiceNumber = async () => {
     setPending(true);
@@ -143,8 +169,34 @@ export const PaymentModerationCard = ({
     }
   };
 
+  const handleOpenSettleDialog = () => {
+    setSettleDialogOpen(true);
+  };
+
+  const handleSettleDialogOpenChange = (open: boolean) => {
+    if (pending) return;
+    setSettleDialogOpen(open);
+  };
+
+  const handleConfirmSettleExternal = async () => {
+    if (pending) return;
+    await run(
+      "settle-external",
+      {
+        title: "Outside payment recorded",
+        description:
+          "The participant is now active. No Mollie link was created.",
+      },
+      "Could not record the outside payment"
+    );
+    setSettleDialogOpen(false);
+  };
+
   return (
-    <div className="space-y-4 rounded-md border border-gray-200 bg-white p-4 text-sm text-gray-900">
+    <div
+      className="space-y-4 rounded-md border border-gray-200 bg-white p-4 text-sm text-gray-900"
+      data-testid="payment-moderation-card"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-base font-semibold">Payment</p>
@@ -234,31 +286,60 @@ export const PaymentModerationCard = ({
         </dl>
       </div>
 
-      {payment.billing ? (
+      {showBillingDetails ? (
         <div>
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
             Billing details
           </p>
           <dl className="space-y-3 border border-gray-100 p-3">
-            <DetailRow
-              label="AP contact"
-              value={payment.billing.accounts_payable_name}
-            />
-            <DetailRow
-              label="Invoice email"
-              value={payment.billing.invoice_email}
-            />
-            <DetailRow label="VAT number" value={payment.billing.vat_number} />
-            <DetailRow label="KVK number" value={payment.billing.kvk_number} />
-            <DetailRow label="PO number" value={payment.billing.po_number} />
-            <DetailRow
-              label="Vendor number"
-              value={payment.billing.vendor_number}
-            />
-            <DetailRow
-              label="Internal ref"
-              value={payment.billing.internal_reference}
-            />
+            {showCompanyInvoiceDetails ? (
+              <>
+                <DetailRow
+                  label="Company"
+                  value={invoiceData?.invoice_company_name}
+                />
+                <DetailRow
+                  label="Address"
+                  value={invoiceData?.invoice_address}
+                />
+                <DetailRow
+                  label="Zip code"
+                  value={invoiceData?.invoice_zip_code}
+                />
+                <DetailRow label="City" value={invoiceData?.invoice_city} />
+                <DetailRow
+                  label="Country"
+                  value={invoiceData?.invoice_country}
+                />
+                <DetailRow
+                  label="Additional info"
+                  value={invoiceData?.invoice_extra}
+                />
+              </>
+            ) : null}
+            {payment.billing ? (
+              <>
+                <DetailRow
+                  label="AP contact"
+                  value={payment.billing.accounts_payable_name}
+                />
+                <DetailRow
+                  label="Invoice email"
+                  value={payment.billing.invoice_email}
+                />
+                <DetailRow label="VAT number" value={payment.billing.vat_number} />
+                <DetailRow label="KVK number" value={payment.billing.kvk_number} />
+                <DetailRow label="PO number" value={payment.billing.po_number} />
+                <DetailRow
+                  label="Vendor number"
+                  value={payment.billing.vendor_number}
+                />
+                <DetailRow
+                  label="Internal ref"
+                  value={payment.billing.internal_reference}
+                />
+              </>
+            ) : null}
           </dl>
         </div>
       ) : (
@@ -270,7 +351,7 @@ export const PaymentModerationCard = ({
         </p>
       )}
 
-      {canEditInvoiceNumber ? (
+      {showInvoiceNumber && canEditInvoiceNumber ? (
         <div className="space-y-2">
           <label htmlFor="payment-mollie-detail" className="text-xs font-medium uppercase tracking-wide text-gray-500">
             Invoice number for Exact
@@ -305,6 +386,20 @@ export const PaymentModerationCard = ({
         </div>
       ) : null}
 
+      {showInvoiceNumber && !canEditInvoiceNumber ? (
+        <div>
+          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+            Invoice number for Exact
+          </p>
+          <p
+            className="border border-gray-100 p-3 text-sm text-gray-900"
+            data-testid="payment-mollie-detail-readonly"
+          >
+            {payment.mollieDetail?.trim() || "Not set"}
+          </p>
+        </div>
+      ) : null}
+
       {payment.status === "awaiting_invoice" ||
       (payment.status === "awaiting_payment" && payment.paymentUrl) ? (
         <div aria-busy={pending}>
@@ -320,17 +415,7 @@ export const PaymentModerationCard = ({
                   className="border border-black px-3 py-1.5 text-sm cursor-pointer hover:scale-95"
                   aria-label="Mark the outside payment as received"
                   data-testid="settle-external-payment"
-                  onClick={() =>
-                    void run(
-                      "settle-external",
-                      {
-                        title: "Outside payment recorded",
-                        description:
-                          "The participant is now active. No Mollie link was created.",
-                      },
-                      "Could not record the outside payment"
-                    )
-                  }
+                  onClick={handleOpenSettleDialog}
                 >
                   Payment arranged outside
                 </button>
@@ -380,6 +465,13 @@ export const PaymentModerationCard = ({
           )}
         </div>
       ) : null}
+
+      <SettleExternalDialog
+        isOpen={settleDialogOpen}
+        isSubmitting={pending}
+        onOpenChange={handleSettleDialogOpenChange}
+        onConfirm={() => void handleConfirmSettleExternal()}
+      />
     </div>
   );
 };

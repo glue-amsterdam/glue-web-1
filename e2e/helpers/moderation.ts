@@ -76,6 +76,8 @@ export const settleExternalPayment = async (page: Page, userId: string) => {
   await page.goto(`/dashboard/${userId}/participant-details`);
   await expect(paymentModerationStatus(page)).toHaveText(/awaiting invoice/i);
   await page.getByTestId("settle-external-payment").first().click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.getByTestId("settle-external-payment-confirm").click();
   await expect
     .poll(async () => (await getLatestOrder(userId))?.payment_status, {
       timeout: 30_000,
@@ -105,4 +107,48 @@ export const expectOrderStatus = async (
       timeout: 30_000,
     })
     .toBe(status);
+};
+
+const paymentModerationCard = (page: Page) =>
+  page.getByTestId("payment-moderation-card").first();
+
+export const assertModeratorCompanyInvoiceDetails = async (
+  page: Page,
+  userId: string
+) => {
+  await page.goto(`/dashboard/${userId}/participant-details`);
+  const card = paymentModerationCard(page);
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Billing details", { exact: true })).toBeVisible();
+  await expect(card.getByText("E2E Company")).toBeVisible();
+  await expect(card.getByText("Dam 1")).toBeVisible();
+  await expect(card.getByText("1012AB")).toBeVisible();
+  await expect(card.getByText("Amsterdam", { exact: true })).toBeVisible();
+  await expect(card.getByText("Netherlands")).toBeVisible();
+  await expect(card.getByText("No billing details on file")).toHaveCount(0);
+};
+
+export const assertModeratorInvoiceFirstBilling = async (
+  page: Page,
+  userId: string,
+  invoiceEmail: string
+) => {
+  await assertModeratorCompanyInvoiceDetails(page, userId);
+  const card = paymentModerationCard(page);
+  await expect(card.getByText("AP Desk")).toBeVisible();
+  await expect(card.getByText(invoiceEmail)).toBeVisible();
+  await expect(card.getByText("NL123456789B01")).toBeVisible();
+  await expect(card.getByText("PO-E2E-1")).toBeVisible();
+};
+
+export const assertParticipantHidesInvoiceDetails = async (
+  page: Page,
+  userId: string
+) => {
+  await page.goto(`/dashboard/${userId}/participant-details`);
+  await expect(page.getByTestId("payment-moderation-card")).toHaveCount(0);
+  await expect(page.getByText("Billing details", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByText("Order breakdown and billing details for invoicing")
+  ).toHaveCount(0);
 };

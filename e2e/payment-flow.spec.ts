@@ -9,6 +9,8 @@ import { ensureParticipantDashboard } from "./helpers/auth";
 import { payCurrentOrder } from "./helpers/mollie";
 import {
   approveParticipantViaUi,
+  assertModeratorCompanyInvoiceDetails,
+  assertParticipantHidesInvoiceDetails,
   expectOrderStatus,
   withModeratorPage,
 } from "./helpers/moderation";
@@ -31,9 +33,14 @@ test.describe("Mollie payment gateway — direct", () => {
     account = await applyAsNewParticipant(page);
     await ensureParticipantDashboard(page, account);
     await assertPendingReview(page, account.userId);
+    await assertParticipantHidesInvoiceDetails(page, account.userId);
 
     await withModeratorPage(browser, async (modPage) => {
+      await assertModeratorCompanyInvoiceDetails(modPage, account!.userId);
+      await expect(modPage.getByText("VAT number")).toHaveCount(0);
+      await expect(modPage.getByTestId("payment-mollie-detail")).toHaveCount(0);
       await approveParticipantViaUi(modPage, account!.userId);
+      await assertModeratorCompanyInvoiceDetails(modPage, account!.userId);
     });
     await expectOrderStatus(account.userId, "awaiting_payment");
 

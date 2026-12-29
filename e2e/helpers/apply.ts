@@ -159,10 +159,7 @@ export const applyAsNewParticipant = async (
     );
   }
 
-  const selectPlan = page.getByRole("button", { name: /select plan/i }).first();
-  await expect(selectPlan).toBeVisible({ timeout: 20_000 });
-  await selectPlan.click();
-  await page.waitForURL(/\/participate\/apply/);
+  await selectPlanForApply(page, invoiceFirst);
 
   await completeAddonsIfPresent(page, selectFirstAddon);
   await completeExtraData(page, account.email);
@@ -191,10 +188,7 @@ export const applyForReactivation = async (
   const selectFirstAddon = options.selectFirstAddon ?? true;
 
   await page.goto("/participate?intent=reactivation");
-  const selectPlan = page.getByRole("button", { name: /select plan/i }).first();
-  await expect(selectPlan).toBeVisible({ timeout: 20_000 });
-  await selectPlan.click();
-  await page.waitForURL(/\/participate\/apply/);
+  await selectPlanForApply(page, invoiceFirst);
 
   await completeAddonsIfPresent(page, selectFirstAddon);
   await completeExtraData(page, account.email);
@@ -225,7 +219,18 @@ const assertApplicationsOpen = async (page: Page) => {
   }
 };
 
-const selectFirstPlan = async (page: Page) => {
+const selectPlanForApply = async (page: Page, invoiceFirst: boolean) => {
+  if (invoiceFirst) {
+    const invoicePlan = page
+      .locator("article")
+      .filter({ has: page.getByRole("heading", { name: /^MEDIUM$/i }) });
+    const selectPlan = invoicePlan.getByRole("link", { name: /select plan/i });
+    await expect(selectPlan).toBeVisible({ timeout: 20_000 });
+    await selectPlan.click();
+    await page.waitForURL(/\/participate\/apply/);
+    return;
+  }
+
   const selectPlan = page.getByRole("button", { name: /select plan/i }).first();
   await expect(selectPlan).toBeVisible({ timeout: 20_000 });
   await selectPlan.click();
@@ -274,8 +279,7 @@ export const applyAsLoggedInVisitor = async (
   await page.goto("/participate");
   await acceptCookies(page.context(), page);
   await assertApplicationsOpen(page);
-  await selectFirstPlan(page);
-
+  await selectPlanForApply(page, invoiceFirst);
   await completeAddonsIfPresent(page, selectFirstAddon);
   await completeExtraData(page, account.email);
   await completeMap(page);
@@ -301,7 +305,7 @@ export const resumeVisitorApplicationAfterLogin = async (
   await page.goto("/participate");
   await acceptCookies(page.context(), page);
   await assertApplicationsOpen(page);
-  await selectFirstPlan(page);
+  await selectPlanForApply(page, invoiceFirst);
 
   await completeAddonsIfPresent(page, selectFirstAddon);
   await completeExtraData(page, account.email);

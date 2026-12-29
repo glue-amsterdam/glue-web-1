@@ -79,8 +79,8 @@ export const EMAIL_TEMPLATE_CATALOG: EmailTemplateCatalogEntry[] = [
   {
     slug: "participant-approved-invoice",
     label: "Approved — invoice",
-    description: "Sent on approval when the participant pays by invoice",
-    sent: true,
+    description: "Not sent. No current flow uses this template.",
+    sent: false,
     color: "bg-sky-600",
     variables: [userName, email, amount, invoiceEmail, participantDashboard],
   },
