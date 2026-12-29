@@ -9,6 +9,8 @@ import { ensureParticipantDashboard } from "./helpers/auth";
 import { payCurrentOrder } from "./helpers/mollie";
 import {
   approveParticipantViaUi,
+  assertModeratorInvoiceFirstBilling,
+  assertParticipantHidesInvoiceDetails,
   expectOrderStatus,
   settleExternalPayment,
   withModeratorPage,
@@ -56,18 +58,47 @@ test.describe("invoice-first payment", () => {
   }) => {
     account = await applyAsNewParticipant(page, { invoiceFirst: true });
     await ensureParticipantDashboard(page, account);
+    await assertParticipantHidesInvoiceDetails(page, account.userId);
 
     await withModeratorPage(browser, async (modPage) => {
+      await assertModeratorInvoiceFirstBilling(
+        modPage,
+        account!.userId,
+        account!.email
+      );
       await approveParticipantViaUi(modPage, account!.userId, {
         settlement: "mollie",
         mollieDetail: "2026-0042",
       });
+      await assertModeratorInvoiceFirstBilling(
+        modPage,
+        account!.userId,
+        account!.email
+      );
+      await expect(modPage.getByTestId("payment-mollie-detail")).toHaveValue(
+        "2026-0042"
+      );
+      await modPage.getByTestId("payment-mollie-detail").fill("2026-0099");
+      await modPage.getByTestId("save-mollie-detail").click();
+      await expect
+        .poll(async () => (await getLatestOrder(account!.userId))?.mollie_detail, {
+          timeout: 30_000,
+        })
+        .toBe("2026-0099");
     });
     await expectOrderStatus(account.userId, "awaiting_payment");
-    expect((await getLatestOrder(account.userId))?.mollie_detail).toBe("2026-0042");
+    expect((await getLatestOrder(account.userId))?.mollie_detail).toBe("2026-0099");
 
     await payCurrentOrder(page, request, account.userId);
     await assertCmsUnlocked(page, account.userId);
+
+    await withModeratorPage(browser, async (modPage) => {
+      await modPage.goto(`/dashboard/${account!.userId}/participant-details`);
+      await expect(
+        modPage.getByTestId("payment-mollie-detail-readonly")
+      ).toHaveText("2026-0099");
+      await expect(modPage.getByTestId("payment-mollie-detail")).toHaveCount(0);
+    });
   });
 
   test("an outside payment stays pending until the moderator settles it", async ({
@@ -87,11 +118,18 @@ test.describe("invoice-first payment", () => {
       "external"
     );
     expect((await getLatestOrder(account.userId))?.mollie_payment_link_id).toBeNull();
-    expect((await getParticipantRow(account.userId))?.is_active).toBe(false);
 
     await assertAwaitingExternalPayment(page, account.userId);
 
     await withModeratorPage(browser, async (modPage) => {
+      await modPage.goto(`/dashboard/${account!.userId}/participant-details`);
+      await modPage.getByTestId("settle-external-payment").click();
+      await expect(modPage.getByRole("alertdialog")).toBeVisible();
+      await modPage.getByRole("button", { name: /^cancel$/i }).click();
+      await expect(modPage.getByRole("alertdialog")).toHaveCount(0);
+      expect((await getLatestOrder(account!.userId))?.payment_status).toBe(
+        "awaiting_invoice"
+      );
       await settleExternalPayment(modPage, account!.userId);
     });
     await page.goto(`/dashboard/${account.userId}/payment`);

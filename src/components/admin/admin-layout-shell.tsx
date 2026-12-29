@@ -9,6 +9,7 @@ import {
   AdminSidebarDesktop,
 } from "@/components/admin/admin-sidebar";
 import { AdminContentHeaderTitle } from "@/components/admin/admin-content-header";
+import { cn } from "@/lib/utils";
 
 type AdminLayoutShellProps = {
   children: React.ReactNode;
@@ -17,6 +18,9 @@ type AdminLayoutShellProps = {
 export const AdminLayoutShell = ({ children }: AdminLayoutShellProps) => {
   const pathname = usePathname();
   const isLoginPage = pathname === "/admin/login";
+  const isEmailTemplateEditor = /^\/admin\/email-templates\/[^/]+$/.test(
+    pathname
+  );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -64,7 +68,12 @@ export const AdminLayoutShell = ({ children }: AdminLayoutShellProps) => {
           onOpenChange={setIsMobileMenuOpen}
         />
         <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div className="mx-auto max-w-5xl p-4 base-text-size lg:p-8">
+          <div
+            className={cn(
+              "mx-auto p-4 base-text-size lg:p-8",
+              isEmailTemplateEditor ? "max-w-none" : "max-w-5xl"
+            )}
+          >
             {children}
           </div>
         </main>

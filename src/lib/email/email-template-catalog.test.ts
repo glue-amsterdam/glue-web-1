@@ -35,6 +35,10 @@ describe("email template catalog", () => {
       getEmailTemplateCatalogEntry("upgrade-request-accepted")?.sent,
       false
     );
+    assert.equal(
+      getEmailTemplateCatalogEntry("participant-approved-invoice")?.sent,
+      false
+    );
   });
 
   it("lists the variables sent when an outside payment is confirmed", () => {

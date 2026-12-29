@@ -13,12 +13,14 @@ import { ReactivationDialog } from "@/app/dashboard/[userId]/participant-details
 import { PaymentModerationCard } from "@/app/dashboard/[userId]/participant-details/payment-moderation-card";
 import { useModeratorActions } from "@/app/dashboard/[userId]/participant-details/use-moderator-actions";
 import type { PaymentView } from "@/lib/payments/get-participant-payment-view";
+import type { InvoiceData } from "@/schemas/invoiceSchemas";
 
 type ModeratorPanelProps = {
   targetUserId: string;
   participantDetails: ParticipantDetails | null;
   hasExistingRecord: boolean;
   payment: PaymentView | null;
+  invoiceData: InvoiceData | null;
 };
 
 export function ModeratorPanel({
@@ -26,6 +28,7 @@ export function ModeratorPanel({
   participantDetails,
   hasExistingRecord,
   payment,
+  invoiceData,
 }: ModeratorPanelProps) {
   const form = useFormContext<
     ParticipantDetailsInput,
@@ -68,7 +71,11 @@ export function ModeratorPanel({
     <>
       <ParticipantSection title="Moderation">
         <div className="space-y-6">
-          <PaymentModerationCard targetUserId={targetUserId} payment={payment} />
+          <PaymentModerationCard
+            targetUserId={targetUserId}
+            payment={payment}
+            invoiceData={invoiceData}
+          />
 
           {status === "pending" && (
             <div

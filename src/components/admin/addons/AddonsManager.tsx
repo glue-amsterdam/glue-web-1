@@ -165,7 +165,7 @@ export const AddonsManager = ({
     if (maxQuantityText !== "") {
       maxQuantity = Number(maxQuantityText);
       if (!Number.isInteger(maxQuantity) || maxQuantity < 1) {
-        setError("Max per purchase must be a whole number of 1 or more");
+        setError("Max per participant must be a whole number of 1 or more");
         return;
       }
     }
@@ -427,7 +427,7 @@ export const AddonsManager = ({
               </p>
             </div>
             <div>
-              <Label htmlFor="addon-max-quantity">Max per purchase</Label>
+              <Label htmlFor="addon-max-quantity">Max per participant</Label>
               <Input
                 id="addon-max-quantity"
                 inputMode="numeric"
@@ -442,8 +442,8 @@ export const AddonsManager = ({
                 }
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                Leave empty to allow any quantity. Participants can buy the
-                add-on again later.
+                Leave empty for no limit. This is the total quantity a
+                participant can own.
               </p>
             </div>
             <div>
